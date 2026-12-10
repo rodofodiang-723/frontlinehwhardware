@@ -1115,7 +1115,7 @@ function productCardHtml(p, idx){
      <div class="prod-media">
        <span class="prod-tag avail-${availClass}">${safeAvailability}</span>
       <button type="button" class="wish-heart" data-wish="${safeSlug}" aria-label="Save ${escapeAttr(productName)} to wishlist"><i class="fa-solid fa-heart"></i></button>
-      <img src="${escapeAttr(safeImage)}" loading="lazy" alt="${escapeAttr(productName)}">
+      <img src="${escapeAttr(safeImage)}" loading="${idx < 6 ? 'eager' : 'lazy'}" decoding="async" alt="${escapeAttr(productName)}">
      </div>
      <div class="prod-body">
        <span class="prod-brand">${safeBrandCat}</span>
@@ -1360,7 +1360,7 @@ updateBadges();
 /* ===================== CORDLESS TOOLS (WhatsApp price on request) ===================== */
 function renderCordless(){
   const grid = document.getElementById('cordlessGrid');
-  grid.innerHTML = cordlessProducts.map(p=>{
+  grid.innerHTML = cordlessProducts.map((p, index)=>{
     const safeName = escapeHtml(p[2] || '');
     const safeBrandType = escapeHtml(`${p[1] || ''} · ${p[3] || ''}`);
     const safeDesc = escapeHtml(p[4] || '');
@@ -1368,7 +1368,7 @@ function renderCordless(){
     return `
    <div class="prod-card">
      <div class="prod-media">
-       <img src="${escapeAttr(safeImage)}" loading="lazy" alt="${escapeAttr(p[2] || '')}">
+       <img src="${escapeAttr(safeImage)}" loading="${index < 4 ? 'eager' : 'lazy'}" decoding="async" alt="${escapeAttr(p[2] || '')}">
      </div>
      <div class="prod-body">
        <span class="prod-brand">${safeBrandType}</span>

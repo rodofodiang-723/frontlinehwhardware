@@ -34,7 +34,7 @@ Build command: node scripts/build-netlify.js
 Publish directory: netlify-output
 ```
 
-Netlify reads these settings from `netlify.toml`; Vercel reads them from `vercel.json`. To deploy on Vercel, import the GitHub repository with the project root as the root directory. Admin routes receive no-index and no-cache headers. Admin data access remains protected by Supabase authentication and row-level security.
+Netlify reads these settings from `netlify.toml`; Vercel reads them from `vercel.json`. To deploy on Vercel, import the GitHub repository with the project root as the root directory. Set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in Vercel for Production, Preview, and Development; the build writes them to the public runtime config files. Use only a publishable key, never a service-role key. Admin routes receive no-index and no-cache headers. Admin data access remains protected by Supabase authentication and row-level security.
 
 ## Supabase Setup
 

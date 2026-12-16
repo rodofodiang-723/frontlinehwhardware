@@ -350,10 +350,12 @@ function renderHowToVideos(config = {}){
 function renderFridayFest(config = {}){
   const section = document.getElementById('deals1000');
   if(!section) return;
-  const eyebrow = section.querySelector('.eyebrow');
+  const eyebrow = section.querySelector('.mega-deals-badge__label');
   const title = document.getElementById('deals1000Title');
-  if(eyebrow && config.eyebrow) eyebrow.textContent = String(config.eyebrow);
-  if(title && config.title) title.textContent = String(config.title);
+  const eyebrowText = String(config.eyebrow || '').trim();
+  const titleText = String(config.title || '').trim();
+  if(eyebrow) eyebrow.textContent = !eyebrowText || eyebrowText === 'FRONTLINE FRIDAY FEST' ? 'MEGA DEALS' : eyebrowText;
+  if(title) title.textContent = !titleText || titleText === 'FRONTLINE FRIDAY FEST' ? 'FRONTLINE MEGA BUNDLES' : titleText;
   const confetti = section.querySelector('.friday-confetti');
   if(confetti) confetti.hidden = config.confettiEnabled === false;
 }

@@ -1540,3 +1540,25 @@ input,textarea,select{
   }
   .mobile-theme-toggle{display:flex;width:100%;min-height:44px;margin-top:12px;}
 }
+
+  .project-deals .mega-deals-badge{
+    display:inline-flex;
+    align-items:center;
+    gap:.55rem;
+    padding:.55rem .85rem;
+    border:2px solid var(--black);
+    background:var(--yellow);
+    color:var(--black);
+    box-shadow:3px 3px 0 var(--black);
+    transform-origin:left center;
+    animation:megaDealsBadgePulse 1.8s ease-in-out infinite;
+  }
+  .project-deals .mega-deals-badge::before{display:none;}
+  .mega-deals-badge__icon{font-size:1rem;line-height:1;}
+  @keyframes megaDealsBadgePulse{
+    0%,100%{transform:scale(1);box-shadow:3px 3px 0 var(--black);}
+    50%{transform:scale(1.045);box-shadow:4px 4px 0 var(--black),0 0 0 7px rgba(255,193,7,.22);}
+  }
+  @media(prefers-reduced-motion:reduce){
+    .project-deals .mega-deals-badge{animation:none;}
+  }

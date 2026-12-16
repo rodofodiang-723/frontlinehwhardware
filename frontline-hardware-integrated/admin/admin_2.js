@@ -231,8 +231,10 @@ function applySiteSettings(settings = DEFAULT_SITE_SETTINGS){
   renderHowToVideoEditor(Array.isArray(howToVideos.videos) ? howToVideos.videos : []);
 
   const fridayFest = settings.fridayFest || {};
-  document.getElementById('fridayFestEyebrow').value = fridayFest.eyebrow || 'FRONTLINE FRIDAY FEST';
-  document.getElementById('fridayFestTitle').value = fridayFest.title || 'FRONTLINE FRIDAY FEST';
+  const fridayFestEyebrow = String(fridayFest.eyebrow || '').trim();
+  const fridayFestTitle = String(fridayFest.title || '').trim();
+  document.getElementById('fridayFestEyebrow').value = !fridayFestEyebrow || fridayFestEyebrow === 'FRONTLINE FRIDAY FEST' ? 'MEGA DEALS' : fridayFestEyebrow;
+  document.getElementById('fridayFestTitle').value = !fridayFestTitle || fridayFestTitle === 'FRONTLINE FRIDAY FEST' ? 'FRONTLINE MEGA BUNDLES' : fridayFestTitle;
   document.getElementById('fridayFestConfettiEnabled').checked = fridayFest.confettiEnabled !== false;
 
   const cards = Array.isArray(popular.cards) && popular.cards.length ? popular.cards : DEFAULT_SITE_SETTINGS.popularCategories.cards;
@@ -593,8 +595,8 @@ document.getElementById('fridayFestForm')?.addEventListener('submit', async (eve
   }
 
   const fridayFest = {
-    eyebrow: document.getElementById('fridayFestEyebrow').value.trim() || 'FRONTLINE FRIDAY FEST',
-    title: document.getElementById('fridayFestTitle').value.trim() || 'FRONTLINE FRIDAY FEST',
+    eyebrow: document.getElementById('fridayFestEyebrow').value.trim() || 'MEGA DEALS',
+    title: document.getElementById('fridayFestTitle').value.trim() || 'FRONTLINE MEGA BUNDLES',
     confettiEnabled: document.getElementById('fridayFestConfettiEnabled').checked
   };
   const button = document.getElementById('saveFridayFestBtn');
@@ -614,13 +616,13 @@ document.getElementById('fridayFestForm')?.addEventListener('submit', async (eve
       updated_at: new Date().toISOString()
     }, { onConflict: 'id' });
     if(error) throw error;
-    setMessage('fridayFestMsg', 'ok', 'Friday Fest updated. Refresh the storefront to see the changes.');
+    setMessage('fridayFestMsg', 'ok', 'Mega Bundles updated. Refresh the storefront to see the changes.');
     logAdminActionSafe('update_friday_fest', 'site_settings', 'storefront', fridayFest);
   }catch(error){
-    setMessage('fridayFestMsg', 'err', `Could not save Friday Fest: ${error.message || 'Unknown error.'}`);
+    setMessage('fridayFestMsg', 'err', `Could not save Mega Bundles: ${error.message || 'Unknown error.'}`);
   }finally{
     button.disabled = false;
-    button.innerHTML = '<i class="fa-solid fa-check"></i> Update Friday Fest';
+    button.innerHTML = '<i class="fa-solid fa-check"></i> Update Mega Bundles';
   }
 });
 

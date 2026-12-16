@@ -8,7 +8,10 @@ const output = path.join(root, 'netlify-output');
 const adminOutput = path.join(output, 'admin2');
 
 fs.rmSync(output, { recursive: true, force: true });
-fs.cpSync(storefront, output, { recursive: true });
+fs.cpSync(storefront, output, {
+  recursive: true,
+  filter: (source) => !source.toLowerCase().endsWith('.sql')
+});
 fs.mkdirSync(adminOutput, { recursive: true });
 
 for (const filename of ['admin_2.html', 'admin_2.css', 'admin_2.js', 'admin-config.json']) {

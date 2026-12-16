@@ -6,7 +6,7 @@ Frontline Hardware is a responsive hardware and construction-supply storefront f
 
 - `index_24/` - public storefront and product pages
 - `admin2/` - staff dashboard and admin migrations
-- `netlify.toml` - Netlify publish directory and security headers
+- `netlify.toml` and `vercel.json` - deployment output and security headers
 - `SECURITY_HARDENING_SUMMARY.md` - deployment and database security notes
 - `SUPABASE_RLS_HARDENING_CHECKLIST.md` - Supabase setup and verification checklist
 
@@ -27,14 +27,14 @@ The project also includes a `package.json` with the frontend dependency manifest
 
 ## Deployment
 
-The included `netlify.toml` builds a deployment directory containing the storefront at the site root and the staff admin login at `/admin2/admin_2.html`. The build copies only the admin HTML, CSS, JavaScript, and publishable Supabase config; database migration scripts are not published.
+The deployment configuration builds a directory containing the storefront at the site root and the staff admin login at `/admin2/admin_2.html`. It copies only the admin HTML, CSS, JavaScript, and publishable Supabase config; database migration scripts are not published.
 
 ```text
 Build command: node scripts/build-netlify.js
 Publish directory: netlify-output
 ```
 
-The configuration also adds browser security headers and disables indexing and caching for the `/admin2/` area. Admin data access remains protected by Supabase authentication and row-level security.
+Netlify reads these settings from `netlify.toml`; Vercel reads them from `vercel.json`. To deploy on Vercel, import the GitHub repository with the project root as the root directory. Admin routes receive no-index and no-cache headers. Admin data access remains protected by Supabase authentication and row-level security.
 
 ## Supabase Setup
 

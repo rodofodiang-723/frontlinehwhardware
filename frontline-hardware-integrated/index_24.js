@@ -318,6 +318,11 @@ function renderHowToVideos(config = {}){
       player.loop = true;
       player.preload = 'metadata';
       player.playsInline = true;
+      player.addEventListener('loadedmetadata', ()=>{
+        if(player.videoWidth && player.videoHeight){
+          media.style.aspectRatio = `${player.videoWidth} / ${player.videoHeight}`;
+        }
+      }, {once:true});
       player.addEventListener('error', ()=>{
         const unavailable = document.createElement('p');
         unavailable.className = 'how-to-video-unavailable';

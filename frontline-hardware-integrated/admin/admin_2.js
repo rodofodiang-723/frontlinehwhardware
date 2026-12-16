@@ -1002,7 +1002,14 @@ function safeImageUrl(url){
   if(!raw) return '';
   if(/^data:image\//i.test(raw)) return raw;
   try{
-    const parsed = new URL(raw, window.location.href);
+    const parsed = new URL(raw, `${window.location.origin}/`);
+    if(parsed.origin === window.location.origin){
+      parsed.pathname = parsed.pathname
+        .replace(/^\/admin\/assets\//i, '/assets/')
+        .replace(/^\/index_24\/assets\//i, '/assets/')
+        .replace(/^\/index_24\/products\//i, '/products/')
+        .replace(/^\/index_24\/gallery-images\//i, '/gallery-images/');
+    }
     if(parsed.protocol === 'http:' || parsed.protocol === 'https:') return parsed.href;
   }catch(_err){
     return '';
@@ -2161,7 +2168,9 @@ function renderHomepageDealProductPickers(){
           return `<label class="top-product-option" data-product-search="${escapeAttr(searchText)}">
             <input type="checkbox" data-homepage-deal-product="${escapeAttr(section.key)}" value="${escapeAttr(id)}" aria-label="Add ${escapeAttr(product.name || 'product')} to ${escapeAttr(section.title)}" ${selectedIds.has(id) ? 'checked' : ''} ${isAllowed('edit_product') ? '' : 'disabled'}>
             <span class="top-product-option-body">
-              <span class="top-product-image-wrap">${imageUrl ? `<img src="${escapeAttr(imageUrl)}" alt="" loading="lazy">` : ''}</span>
+              <span class="top-product-image-wrap${imageUrl ? '' : ' has-image-error'}" ${imageUrl ? '' : 'title="No product image is saved"'}>
+                ${imageUrl ? `<img src="${escapeAttr(imageUrl)}" alt="" loading="lazy"><small class="top-product-image-error hidden">Image unavailable</small>` : '<i class="fa-solid fa-image top-product-image-missing" aria-hidden="true"></i><small class="top-product-image-error">No image</small>'}
+              </span>
               <span>${escapeHtml(product.name || 'Unnamed product')} <small>${escapeHtml(product.brand_display || '')}</small></span>
             </span>
           </label>`;
@@ -2173,6 +2182,11 @@ function renderHomepageDealProductPickers(){
       image.addEventListener('error', ()=>{
         image.onerror = null;
         image.src = IMAGE_FALLBACK_DATA_URL;
+        image.alt = 'Product image unavailable';
+        const wrapper = image.closest('.top-product-image-wrap');
+        wrapper.classList.add('has-image-error');
+        wrapper.title = 'Product image failed to load. Edit this product and upload a replacement.';
+        wrapper.querySelector('.top-product-image-error')?.classList.remove('hidden');
       }, { once:true });
     });
 

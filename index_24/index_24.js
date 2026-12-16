@@ -225,7 +225,9 @@ function getHowToVideoEmbedUrl(rawUrl){
     const host = url.hostname.toLowerCase().replace(/^www\./, '');
     if(host === 'youtu.be'){
       const id = url.pathname.split('/').filter(Boolean)[0];
-      return id ? { type:'iframe', url:`https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}` } : { type:'', url:'' };
+      if(!id) return { type:'', url:'' };
+      const params = new URLSearchParams({autoplay:'1', controls:'0', loop:'1', mute:'1', playlist:id, playsinline:'1', rel:'0'});
+      return { type:'iframe', url:`https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?${params}` };
     }
     if(host === 'youtube.com' || host === 'youtube-nocookie.com' || host === 'm.youtube.com' || host === 'music.youtube.com'){
       let id = url.searchParams.get('v');
@@ -233,11 +235,15 @@ function getHowToVideoEmbedUrl(rawUrl){
         const parts = url.pathname.split('/').filter(Boolean);
         if(parts[0] === 'embed' || parts[0] === 'shorts' || parts[0] === 'live') id = parts[1] || '';
       }
-      return id ? { type:'iframe', url:`https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}` } : { type:'', url:'' };
+      if(!id) return { type:'', url:'' };
+      const params = new URLSearchParams({autoplay:'1', controls:'0', loop:'1', mute:'1', playlist:id, playsinline:'1', rel:'0'});
+      return { type:'iframe', url:`https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?${params}` };
     }
     if(host === 'vimeo.com' || host === 'player.vimeo.com'){
       const id = url.pathname.split('/').filter(Boolean).find((part)=> /^\d+$/.test(part));
-      return id ? { type:'iframe', url:`https://player.vimeo.com/video/${encodeURIComponent(id)}` } : { type:'', url:'' };
+      if(!id) return { type:'', url:'' };
+      const params = new URLSearchParams({autoplay:'1', muted:'1', loop:'1', controls:'0', title:'0', byline:'0', portrait:'0'});
+      return { type:'iframe', url:`https://player.vimeo.com/video/${encodeURIComponent(id)}?${params}` };
     }
     if(/\.(mp4|webm)(?:$|\?)/i.test(url.href)){
       return { type:'video', url:url.href };
@@ -251,8 +257,8 @@ function renderHowToVideos(config = {}){
   if(!section) return;
   const eyebrow = section.querySelector('.eyebrow');
   const title = document.getElementById('howToVideosTitle');
-  const container = section.querySelector('.container');
-  if(!container) return;
+  const content = section.querySelector('.how-to-videos-content');
+  if(!content) return;
 
   const existingGrid = section.querySelector('.how-to-videos-grid');
   const existingEmpty = section.querySelector('.how-to-videos-empty');
@@ -284,7 +290,7 @@ function renderHowToVideos(config = {}){
       ? 'This video link is currently unavailable.'
       : 'How-to videos will appear here soon.';
     empty.append(icon, text);
-    container.append(empty);
+    content.append(empty);
     return;
   }
 
@@ -300,13 +306,16 @@ function renderHowToVideos(config = {}){
       iframe.src = embed.url;
       iframe.title = String(video.title || 'How-To video');
       iframe.loading = 'lazy';
-      iframe.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
+      iframe.allow = 'autoplay; encrypted-media; picture-in-picture; web-share';
       iframe.allowFullscreen = true;
       media.append(iframe);
     }else{
       const player = document.createElement('video');
       player.src = embed.url;
-      player.controls = true;
+      player.controls = false;
+      player.autoplay = true;
+      player.muted = true;
+      player.loop = true;
       player.preload = 'metadata';
       player.playsInline = true;
       player.addEventListener('error', ()=>{
@@ -335,7 +344,7 @@ function renderHowToVideos(config = {}){
     }
     grid.append(card);
   });
-  if(grid.children.length) container.append(grid);
+  if(grid.children.length) content.append(grid);
 }
 
 function renderFridayFest(config = {}){

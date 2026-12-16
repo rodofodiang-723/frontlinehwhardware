@@ -2,6 +2,11 @@
 .netlify
 netlify-output/
 
+# Local environment variables (never commit secrets)
+.env
+.env.*
+!.env.example
+
 # Local browser and Lighthouse cache data
 lighthouse-chrome-profile/
 lighthouse-temp/

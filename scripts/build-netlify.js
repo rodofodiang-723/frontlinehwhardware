@@ -6,19 +6,33 @@ const storefront = path.join(root, 'index_24');
 const admin = path.join(root, 'admin2');
 const output = path.join(root, 'netlify-output');
 const adminOutput = path.join(output, 'admin2');
-const supabaseUrl = process.env.SUPABASE_URL?.trim();
-const supabasePublishableKey = process.env.SUPABASE_PUBLISHABLE_KEY?.trim();
+function getEnvironmentValue(primaryName, fallbackName) {
+  const primaryValue = process.env[primaryName]?.trim();
+  const fallbackValue = process.env[fallbackName]?.trim();
+
+  if (primaryValue && fallbackValue && primaryValue !== fallbackValue) {
+    throw new Error(`Conflicting ${primaryName} and ${fallbackName} values.`);
+  }
+
+  return primaryValue || fallbackValue;
+}
+
+const supabaseUrl = getEnvironmentValue('SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_URL');
+const supabasePublishableKey = getEnvironmentValue(
+  'SUPABASE_PUBLISHABLE_KEY',
+  'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY'
+);
 
 if (Boolean(supabaseUrl) !== Boolean(supabasePublishableKey)) {
-  throw new Error('Set both SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY, or neither.');
+  throw new Error('Set both a Supabase URL and publishable key, or neither.');
 }
 
 if (supabaseUrl && !/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(supabaseUrl)) {
-  throw new Error('SUPABASE_URL must be an HTTPS Supabase project URL.');
+  throw new Error('Supabase URL must be an HTTPS Supabase project URL.');
 }
 
 if (supabasePublishableKey && !/^sb_publishable_[a-z0-9_-]+$/i.test(supabasePublishableKey)) {
-  throw new Error('SUPABASE_PUBLISHABLE_KEY must be a Supabase publishable key, not a secret key.');
+  throw new Error('Supabase key must be a publishable key, not a secret key.');
 }
 
 fs.rmSync(output, { recursive: true, force: true });

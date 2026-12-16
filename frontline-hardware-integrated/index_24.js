@@ -792,7 +792,8 @@ function renderHomepageDealProducts(rows, sectionSelections){
   const sectionConfigs = [
     { key:'dealsUnder100', sectionId:'dealsUnder100' },
     { key:'deals101500', sectionId:'deals101500' },
-    { key:'deals5011000', sectionId:'deals5011000' }
+    { key:'deals5011000', sectionId:'deals5011000' },
+    { key:'fridayFest', sectionId:'deals1000' }
   ];
   const productsById = new Map(rows.map(product=>[String(product.id || ''), product]));
 

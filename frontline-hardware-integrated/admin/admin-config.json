@@ -1,0 +1,7 @@
+{
+  "supabase": {
+    "url": "https://bgnykjzxnknyvefytnjj.supabase.co",
+    "anonKey": "sb_publishable_VSzgwX0q4NsjFezuua_dCQ_Br1bE9EE"
+  },
+  "storefrontAssetPrefix": "../"
+}

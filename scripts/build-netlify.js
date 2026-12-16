@@ -2,10 +2,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const root = path.resolve(__dirname, '..');
-const storefront = path.join(root, 'index_24');
-const admin = path.join(root, 'admin2');
+const integratedSite = path.join(root, 'frontline-hardware-integrated');
 const output = path.join(root, 'netlify-output');
-const adminOutput = path.join(output, 'admin2');
+const adminOutput = path.join(output, 'admin');
 function getEnvironmentValue(primaryName, fallbackName) {
   const primaryValue = process.env[primaryName]?.trim();
   const fallbackValue = process.env[fallbackName]?.trim();
@@ -35,16 +34,25 @@ if (supabasePublishableKey && !/^sb_publishable_[a-z0-9_-]+$/i.test(supabasePubl
   throw new Error('Supabase key must be a publishable key, not a secret key.');
 }
 
-fs.rmSync(output, { recursive: true, force: true });
-fs.cpSync(storefront, output, {
-  recursive: true,
-  filter: (source) => !source.toLowerCase().endsWith('.sql')
-});
-fs.mkdirSync(adminOutput, { recursive: true });
-
-for (const filename of ['admin_2.html', 'admin_2.css', 'admin_2.js', 'admin-config.json']) {
-  fs.copyFileSync(path.join(admin, filename), path.join(adminOutput, filename));
+for (const requiredPath of [
+  path.join(integratedSite, 'index.html'),
+  path.join(integratedSite, 'admin', 'index.html')
+]) {
+  if (!fs.existsSync(requiredPath)) {
+    throw new Error(`Missing integrated site entry point: ${requiredPath}.`);
+  }
 }
+
+fs.rmSync(output, { recursive: true, force: true });
+fs.cpSync(integratedSite, output, {
+  recursive: true,
+  filter: (source) => {
+    const relativePath = path.relative(integratedSite, source).replace(/\\/g, '/').toLowerCase();
+    return relativePath !== '.netlifyignore' &&
+      relativePath !== 'deployment-notes.txt' &&
+      !relativePath.endsWith('.sql');
+  }
+});
 
 if (supabaseUrl) {
   for (const configPath of [
@@ -66,9 +74,70 @@ const runtimeConfig = JSON.parse(fs.readFileSync(runtimeConfigPath, 'utf8'));
 runtimeConfig.storefrontAssetPrefix = '../';
 fs.writeFileSync(runtimeConfigPath, `${JSON.stringify(runtimeConfig, null, 2)}\n`);
 
-const faviconAlias = path.join(output, 'index_24');
-fs.mkdirSync(faviconAlias, { recursive: true });
+if (process.env.VERCEL === '1') {
+  const analyticsPackagePath = path.join(root, 'node_modules', '@vercel', 'analytics', 'dist', 'index.mjs');
+  const speedInsightsPackagePath = path.join(root, 'node_modules', '@vercel', 'speed-insights', 'dist', 'index.mjs');
+  if (!fs.existsSync(analyticsPackagePath)) {
+    throw new Error('Install project dependencies before building so Vercel Analytics is available.');
+  }
+  if (!fs.existsSync(speedInsightsPackagePath)) {
+    throw new Error('Install project dependencies before building so Vercel Speed Insights is available.');
+  }
+
+  fs.copyFileSync(analyticsPackagePath, path.join(output, 'vercel-analytics.mjs'));
+  fs.copyFileSync(speedInsightsPackagePath, path.join(output, 'vercel-speed-insights.mjs'));
+  fs.writeFileSync(
+    path.join(output, 'vercel-analytics-entry.mjs'),
+    "import { inject } from './vercel-analytics.mjs';\ninject();\n"
+  );
+  fs.writeFileSync(
+    path.join(output, 'vercel-speed-insights-entry.mjs'),
+    "import { injectSpeedInsights } from './vercel-speed-insights.mjs';\ninjectSpeedInsights();\n"
+  );
+
+  function injectVercelTelemetry(directory) {
+    for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+      const filePath = path.join(directory, entry.name);
+      if (path.resolve(filePath) === path.resolve(adminOutput)) {
+        continue;
+      }
+
+      if (entry.isDirectory()) {
+        injectVercelTelemetry(filePath);
+        continue;
+      }
+
+      if (!entry.isFile() || path.extname(entry.name).toLowerCase() !== '.html') {
+        continue;
+      }
+
+      const html = fs.readFileSync(filePath, 'utf8');
+      if (!/<html\b/i.test(html)) {
+        continue;
+      }
+
+      const closingHead = /<\/head>/i;
+      if (!closingHead.test(html)) {
+        throw new Error(`Cannot inject Vercel Analytics into ${filePath}: missing </head>.`);
+      }
+
+      fs.writeFileSync(
+        filePath,
+        html.replace(
+          closingHead,
+          '<script type="module" src="/vercel-analytics-entry.mjs"></script>\n' +
+            '<script type="module" src="/vercel-speed-insights-entry.mjs"></script>\n</head>'
+        )
+      );
+    }
+  }
+
+  injectVercelTelemetry(output);
+}
+
+const adminLogoAlias = path.join(output, 'index_24');
+fs.mkdirSync(adminLogoAlias, { recursive: true });
 fs.copyFileSync(
-  path.join(storefront, 'frontlinehw-logo.svg'),
-  path.join(faviconAlias, 'frontlinehw-logo.svg')
+  path.join(integratedSite, 'frontlinehw-logo.svg'),
+  path.join(adminLogoAlias, 'frontlinehw-logo.svg')
 );

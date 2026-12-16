@@ -9,6 +9,8 @@
   "dependencies": {
     "@fortawesome/fontawesome-free": "7.3.1",
     "@supabase/supabase-js": "2.117.1",
+    "@vercel/analytics": "^2.0.1",
+    "@vercel/speed-insights": "^2.1.1",
     "gsap": "3.15.0",
     "swiper": "14.2.0"
   }

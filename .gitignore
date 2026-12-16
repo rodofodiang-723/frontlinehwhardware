@@ -1,6 +1,7 @@
 # Local Netlify folder
 .netlify
 netlify-output/
+node_modules/
 
 # Local environment variables (never commit secrets)
 .env

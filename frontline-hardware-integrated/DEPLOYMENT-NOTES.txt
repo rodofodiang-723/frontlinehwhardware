@@ -1,0 +1,32 @@
+FRONTLINE HARDWARE - INTEGRATED DEPLOYMENT PACKAGE
+
+STRUCTURE
+- Customer storefront: / (index.html)
+- Admin dashboard: /admin/ (admin/index.html)
+- Storefront assets and product catalogue remain in their original relative paths.
+- Supabase SQL files are copied to /supabase/review-before-running/.
+
+VERCEL
+1. Upload/push the CONTENTS of this folder to the GitHub repository connected to Vercel.
+2. Set Vercel Root Directory to the repository root.
+3. This is a static HTML/CSS/JS site; no npm build is required unless your repository has its own build pipeline.
+4. Redeploy and test / and /admin/.
+
+SUPABASE
+- The storefront and admin use the same Supabase project URL and publishable (public) key from their supplied configs.
+- A publishable/anon key is expected in browser code; NEVER put a service_role or secret key in these files.
+- The SQL scripts are supplied for review only. Do not run every script blindly or assume they have not already been applied.
+- Confirm existing tables/columns and policies in the live Supabase project before applying migrations.
+- Admin login additionally requires an authenticated user with the appropriate app_metadata.role (admin, manager, or staff), assigned securely by a trusted admin/server process. Do not let a browser user self-assign this role.
+
+KNOWN LIMITATIONS / ITEMS TO VERIFY
+- The supplied projects do not include a complete customer order-management workflow. Storefront enquiries/leads are present, but order management needs a separately designed database table, policies and admin UI.
+- Verify admin sign-in, product CRUD, image uploads, offers, site settings and leads against the live Supabase database before public use.
+- Review storage bucket MIME rules: the supplied security script restricts product-photos to image/jpeg while the product library includes AVIF/WebP/JPG assets; uploads may need compatible bucket policy/configuration.
+- Test all links and image paths after deployment.
+- SEO canonical and social URLs in HTML have been changed from the old Netlify domain to the supplied Vercel domain.
+
+SECURITY
+- Keep database service-role/secret keys out of GitHub and frontend files.
+- Keep RLS enabled and test policies with anon and each staff role.
+- Restrict admin accounts; assign app_metadata roles only from trusted server-side/admin tooling.

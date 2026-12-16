@@ -32,6 +32,8 @@ for insert
 to authenticated
 with check (
   coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') in ('admin', 'manager', 'staff')
+  and actor_user_id = (select auth.uid())
+  and actor_email is not distinct from (auth.jwt() ->> 'email')
 );
 
 create policy admin_audit_read_admin_manager
@@ -43,16 +45,33 @@ using (
 );
 
 -- 2) Ensure media buckets exist
-insert into storage.buckets (id, name, public)
-values ('product-photos', 'product-photos', true)
-on conflict (id) do nothing;
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('product-photos', 'product-photos', true, 52428800, array['image/jpeg'])
+on conflict (id) do update
+set public = excluded.public,
+    file_size_limit = excluded.file_size_limit,
+    allowed_mime_types = excluded.allowed_mime_types;
 
-insert into storage.buckets (id, name, public)
-values ('offer-photos', 'offer-photos', true)
-on conflict (id) do nothing;
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'offer-photos',
+  'offer-photos',
+  true,
+  52428800,
+  array['image/*', 'video/mp4', 'video/webm', 'video/quicktime']
+)
+on conflict (id) do update
+set public = excluded.public,
+    file_size_limit = excluded.file_size_limit,
+    allowed_mime_types = excluded.allowed_mime_types;
 
 -- 3) Tighten storage object policies for known media buckets
 -- Buckets used by current code: offer-photos, offers, product-photos, product-photo
+
+-- Storage API privileges are separate from row-level policies.
+grant usage on schema storage to anon, authenticated;
+grant select on table storage.objects to anon, authenticated;
+grant insert, update, delete on table storage.objects to authenticated;
 
 drop policy if exists media_public_read on storage.objects;
 drop policy if exists media_staff_insert on storage.objects;
@@ -71,7 +90,7 @@ for insert
 to authenticated
 with check (
   bucket_id in ('offer-photos', 'offers', 'product-photos', 'product-photo')
-  and coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') in ('admin', 'manager', 'staff')
+  and lower(coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '')) in ('admin', 'manager', 'staff')
 );
 
 create policy media_staff_update
@@ -80,11 +99,11 @@ for update
 to authenticated
 using (
   bucket_id in ('offer-photos', 'offers', 'product-photos', 'product-photo')
-  and coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') in ('admin', 'manager', 'staff')
+  and lower(coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '')) in ('admin', 'manager', 'staff')
 )
 with check (
   bucket_id in ('offer-photos', 'offers', 'product-photos', 'product-photo')
-  and coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') in ('admin', 'manager', 'staff')
+  and lower(coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '')) in ('admin', 'manager', 'staff')
 );
 
 create policy media_admin_manager_delete
@@ -93,7 +112,7 @@ for delete
 to authenticated
 using (
   bucket_id in ('offer-photos', 'offers', 'product-photos', 'product-photo')
-  and coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') in ('admin', 'manager')
+  and lower(coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '')) in ('admin', 'manager')
 );
 
 commit;

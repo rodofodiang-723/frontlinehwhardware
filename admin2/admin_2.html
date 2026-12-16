@@ -6,9 +6,12 @@
 <meta http-equiv="X-Content-Type-Options" content="nosniff">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta http-equiv="Permissions-Policy" content="camera=(), microphone=(), geolocation=()">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https:; connect-src 'self' https://*.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; script-src 'self' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self' https://cdnjs.cloudflare.com data:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; worker-src 'self' blob:; connect-src 'self' https://*.supabase.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; script-src 'self' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self' https://cdnjs.cloudflare.com data:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'">
 <title>Staff Dashboard - Frontline Hardware</title>
 <meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+<link rel="preconnect" href="https://bgnykjzxnknyvefytnjj.supabase.co" crossorigin>
 <link rel="icon" type="image/svg+xml" href="../index_24/frontlinehw-logo.svg">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.1"></script>
@@ -76,7 +79,8 @@
       <div class="nav-sec">
         <h4>Navigation</h4>
         <button type="button" class="nav-btn active" data-tab="products"><span><i class="fa-solid fa-boxes-stacked"></i> Products</span><span id="prodCountSide" class="count-pill">0</span></button>
-        <button type="button" class="nav-btn" data-tab="offers"><span><i class="fa-solid fa-tags"></i> Offers & Deals</span><span id="offersBadge" class="count-pill">0</span></button>
+        <button type="button" class="nav-btn" data-tab="offers"><span><i class="fa-solid fa-bullhorn"></i> Advertisements</span><span id="offersBadge" class="count-pill">0</span></button>
+        <button type="button" class="nav-btn" data-tab="videos"><span><i class="fa-solid fa-circle-play"></i> How-To Videos</span></button>
         <button type="button" class="nav-btn" data-tab="leads"><span><i class="fa-solid fa-envelope-open-text"></i> Enquiries</span><span id="leadsBadge" class="count-pill">0</span></button>
       </div>
 
@@ -99,6 +103,17 @@
         Set <code>supabase.url</code> and <code>supabase.anonKey</code> in <code>admin-config.json</code>, then reload.
       </div>
 
+      <div class="image-quality-setting">
+        <div class="image-quality-info">
+          <label for="imageUploadQuality">Image upload quality</label>
+          <small>Optimizes new product, offer, top-product, and category images before upload. Saved on this device.</small>
+        </div>
+        <div class="image-quality-controls">
+          <input type="range" id="imageUploadQuality" min="40" max="100" step="5" value="82" aria-label="Image upload quality percentage">
+          <output id="imageUploadQualityValue" for="imageUploadQuality">82%</output>
+        </div>
+      </div>
+
       <section class="analytics-grid" id="analyticsGrid">
         <article class="stat-card"><div class="stat-top"><span>Total Products</span><span class="stat-icon"><i class="fa-solid fa-boxes-stacked"></i></span></div><div class="stat-value" id="statTotalProducts">0</div><div class="stat-note">All listed items</div></article>
         <article class="stat-card"><div class="stat-top"><span>In Stock</span><span class="stat-icon"><i class="fa-solid fa-circle-check"></i></span></div><div class="stat-value" id="statInStock">0</div><div class="stat-note">Ready to sell</div></article>
@@ -112,7 +127,8 @@
         <div>
           <div class="tabs">
             <button type="button" class="tab-btn active" data-tab="products">Products</button>
-            <button type="button" class="tab-btn" data-tab="offers">Offers & Deals</button>
+            <button type="button" class="tab-btn" data-tab="offers">Advertisements</button>
+            <button type="button" class="tab-btn" data-tab="videos">How-To Videos</button>
             <button type="button" class="tab-btn" data-tab="leads">Enquiries</button>
           </div>
 
@@ -153,12 +169,70 @@
                     <h4><i class="fa-solid fa-star"></i> Choose Top-Selling Products</h4>
                     <p class="muted">Select the products that should appear in the storefront Top Products section.</p>
                   </div>
-                  <span class="count-pill" id="topProductCount">0 selected</span>
+                  <div class="top-product-picker-actions">
+                    <span class="count-pill" id="topProductCount">0 selected</span>
+                    <button type="button" class="btn btn-primary btn-sm" id="addTopProductBtn"><i class="fa-solid fa-plus"></i> Add Top Product</button>
+                  </div>
                 </div>
                 <div class="top-product-list" id="topProductPicker">
                   <p class="muted">Products will appear here after they load.</p>
                 </div>
               </div>
+            </div>
+
+            <div class="panel section-settings">
+              <div class="section-settings-head">
+                <h3><i class="fa-solid fa-layer-group"></i> Featured Deal Sections</h3>
+              </div>
+              <p class="muted">Select products to append to these storefront carousels. Existing featured slides will remain visible.</p>
+              <div class="homepage-deal-picker-grid">
+                <section class="homepage-deal-picker" aria-labelledby="homepageDealUnder100Title">
+                  <h4 id="homepageDealUnder100Title">The KES 99 Bob Zone</h4>
+                  <input type="search" data-homepage-deal-search="dealsUnder100" aria-label="Search products for The KES 99 Bob Zone" placeholder="Search products...">
+                  <div class="homepage-deal-picker-list" id="homepageDealProductsUnder100"><p class="muted">Products will appear here after they load.</p></div>
+                </section>
+                <section class="homepage-deal-picker" aria-labelledby="homepageDeal101500Title">
+                  <h4 id="homepageDeal101500Title">Big Value Under KES 500</h4>
+                  <input type="search" data-homepage-deal-search="deals101500" aria-label="Search products for Big Value Under KES 500" placeholder="Search products...">
+                  <div class="homepage-deal-picker-list" id="homepageDealProducts101500"><p class="muted">Products will appear here after they load.</p></div>
+                </section>
+                <section class="homepage-deal-picker" aria-labelledby="homepageDeal5011000Title">
+                  <h4 id="homepageDeal5011000Title">Your First Workshop</h4>
+                  <input type="search" data-homepage-deal-search="deals5011000" aria-label="Search products for Your First Workshop" placeholder="Search products...">
+                  <div class="homepage-deal-picker-list" id="homepageDealProducts5011000"><p class="muted">Products will appear here after they load.</p></div>
+                </section>
+              </div>
+              <div class="form-actions">
+                <button type="button" class="btn btn-primary" id="saveHomepageDealProductsBtn"><i class="fa-solid fa-check"></i> Update Featured Deal Sections</button>
+                <p class="msg" id="homepageDealProductsMsg"></p>
+              </div>
+            </div>
+
+            <div class="panel section-settings">
+              <div class="section-settings-head">
+                <h3><i class="fa-solid fa-sparkles"></i> Friday Fest Section</h3>
+              </div>
+              <p class="muted">Update the heading and floating confetti shown above the Friday Fest deals.</p>
+              <form id="fridayFestForm" novalidate>
+                <div class="form-grid">
+                  <div class="field span2">
+                    <label for="fridayFestEyebrow">Small label</label>
+                    <input type="text" id="fridayFestEyebrow" maxlength="80" value="FRONTLINE FRIDAY FEST">
+                  </div>
+                  <div class="field span2">
+                    <label for="fridayFestTitle">Main heading</label>
+                    <input type="text" id="fridayFestTitle" maxlength="120" value="FRONTLINE FRIDAY FEST">
+                  </div>
+                  <div class="field offer-active-row">
+                    <input type="checkbox" id="fridayFestConfettiEnabled" checked>
+                    <label for="fridayFestConfettiEnabled">Show floating yellow and black confetti</label>
+                  </div>
+                </div>
+                <div class="form-actions">
+                  <button type="submit" class="btn btn-primary" id="saveFridayFestBtn"><i class="fa-solid fa-check"></i> Update Friday Fest</button>
+                  <p class="msg" id="fridayFestMsg" role="status" aria-live="polite"></p>
+                </div>
+              </form>
             </div>
 
             <!-- POPULAR CATEGORIES SECTION SETTINGS -->
@@ -394,7 +468,7 @@
                       <option>Measuring & Detection Tools</option><option>Welding Equipment</option><option>Ladders</option>
                       <option>Bathroom Accessories</option><option>Kitchen Accessories</option><option>Cabinet Fittings</option>
                       <option>Door Locks & Security</option><option>Curtain Fittings</option><option>Safety Gear</option>
-                      <option>Fasteners</option><option>Water Systems</option><option value="__other__">Other (type below)</option>
+                      <option>Fasteners</option><option>Water Systems</option><option>Castors &amp; Wheels</option><option>Shop Display &amp; Shelving</option><option value="__other__">Other (type below)</option>
                     </select>
                     <small class="error-text">Category is required.</small>
                     <input type="text" id="pCategoryOther" class="hidden mt8" placeholder="Type custom category">
@@ -481,7 +555,10 @@
               </select>
               <div class="actions">
                 <button type="button" class="btn btn-outline btn-sm" id="importIndexBtn"><i class="fa-solid fa-file-import"></i> Import Index</button>
+                <button type="button" class="btn btn-outline btn-sm hidden" id="chooseIndexFileBtn">Choose index_24.js</button>
                 <input type="file" id="indexImportFile" accept=".js,text/javascript" class="hidden" aria-label="Choose storefront JavaScript file to import">
+                <button type="button" class="btn btn-outline btn-sm hidden" id="chooseCatalogueFileBtn">Choose catalogue.json</button>
+                <input type="file" id="catalogueImportFile" accept=".json,application/json" class="hidden" aria-label="Choose storefront product catalogue JSON file to import">
                 <span id="importStatus" class="import-status">Idle</span>
                 <span class="count-pill" id="prodCount">0 products</span>
               </div>
@@ -511,24 +588,24 @@
             </div>
           </div>
 
-          <!-- OFFERS TAB -->
+          <!-- WEBSITE ADVERTISEMENTS -->
           <div class="tab-panel" id="tab-offers">
             <div class="panel">
-              <h3 id="offerFormTitle">Add Offer / Deal</h3>
+              <h3 id="offerFormTitle">Create Advertisement</h3>
               <p class="muted offers-help">
-                These deals will appear on the website automatically when active.
+                Manage cards in the storefront Offers &amp; Deals carousel. Active advertisements appear on the website automatically.
               </p>
               <form id="offerForm" novalidate>
                 <input type="hidden" id="oId">
                 <div class="form-grid">
                   <div class="field" id="fOTitle">
-                    <label for="oTitle">Offer Title <span class="req">*</span></label>
+                    <label for="oTitle">Advertisement Title <span class="req">*</span></label>
                     <input type="text" id="oTitle" required placeholder="e.g. Union Lever Lockset (Satin Nickel)">
-                    <small class="error-text">Offer title is required.</small>
+                    <small class="error-text">Advertisement title is required.</small>
                   </div>
 
                   <div class="field" id="fOPriceText">
-                    <label for="oPriceText">Price Text</label>
+                    <label for="oPriceText">Price Badge Text</label>
                     <input type="text" id="oPriceText" placeholder="e.g. 3,000 or Ask for price">
                     <small class="error-text">Invalid price text.</small>
                   </div>
@@ -549,12 +626,12 @@
                   </div>
 
                   <div class="span2">
-                    <label for="oPhoto">Offer Image</label>
+                    <label for="oPhoto">Advertisement Image</label>
                     <div class="photo-row">
                       <div class="photo-preview" id="offerPhotoPreview"><i class="fa-solid fa-image"></i></div>
                       <div class="photo-uploader">
                         <input type="file" id="oPhoto" accept="image/*">
-                        <p class="muted photo-note">JPG, PNG, or WebP. Uploading a new image replaces the old one.</p>
+                        <p class="muted photo-note">Choose a product or promotion photo. It is resized to JPEG before upload.</p>
                         <div class="upload-status" id="offerUploadStatus"><i class="fa-solid fa-spinner fa-spin"></i><span id="offerUploadStatusText">Preparing image...</span></div>
                       </div>
                     </div>
@@ -567,15 +644,16 @@
                 </div>
 
                 <div class="form-actions">
-                  <button type="submit" class="btn btn-primary" id="saveOfferBtn"><i class="fa-solid fa-check"></i> Save Offer</button>
+                  <button type="submit" class="btn btn-primary" id="saveOfferBtn"><i class="fa-solid fa-check"></i> Save Advertisement</button>
                   <button type="button" class="btn btn-outline hidden" id="cancelOfferEditBtn">Cancel Edit</button>
+                  <button type="button" class="btn btn-danger hidden" id="deleteOfferBtn"><i class="fa-solid fa-trash"></i> Delete Advertisement</button>
                   <p class="msg" id="offerFormMsg"></p>
                 </div>
               </form>
             </div>
 
             <div class="table-tools">
-              <input type="text" id="offersSearch" placeholder="Search offers...">
+              <input type="text" id="offersSearch" placeholder="Search advertisements...">
               <select id="offersFilterActive" aria-label="Filter offers by status">
                 <option value="">All statuses</option>
                 <option value="active">Active</option>
@@ -596,8 +674,8 @@
                 <thead>
                   <tr>
                     <th></th>
-                    <th>Title</th>
-                    <th>Price</th>
+                    <th>Advertisement</th>
+                    <th>Price Badge</th>
                     <th>Status</th>
                     <th>Sort</th>
                     <th></th>
@@ -605,6 +683,85 @@
                 </thead>
                 <tbody id="offersTableBody"></tbody>
               </table>
+            </div>
+
+            <div class="panel ad-banner-settings">
+              <h3>Promotional Banner or Video</h3>
+              <p class="muted offers-help">Display a wide image or video banner directly below the Offers &amp; Deals carousel on the storefront.</p>
+              <form id="adBannerForm" novalidate>
+                <div class="form-grid">
+                  <div class="field span2">
+                    <label for="adBannerTitle">Banner Heading</label>
+                    <input type="text" id="adBannerTitle" maxlength="120" placeholder="e.g. Build better with this week's offer">
+                  </div>
+                  <div class="field span2">
+                    <label for="adBannerText">Supporting Text</label>
+                    <textarea id="adBannerText" rows="2" maxlength="300" placeholder="Add a short promotion or product message"></textarea>
+                  </div>
+                  <div class="field span2">
+                    <label for="adBannerLink">Click-through Link (optional)</label>
+                    <input type="text" id="adBannerLink" placeholder="https://... or products.html">
+                  </div>
+                  <div class="span2">
+                    <label for="adBannerMedia">Banner Image or Video</label>
+                    <div class="photo-row">
+                      <div class="ad-banner-preview" id="adBannerPreview"><i class="fa-solid fa-photo-film"></i><span>No media selected</span></div>
+                      <div class="photo-uploader">
+                        <input type="file" id="adBannerMedia" accept="image/*,video/mp4,video/webm,video/quicktime">
+                        <p class="muted photo-note">Images are resized to JPEG. Videos: MP4, WebM, or MOV up to 50 MB.</p>
+                        <button type="button" class="btn btn-outline btn-sm mt8" id="clearAdBannerMedia"><i class="fa-solid fa-trash"></i> Remove media</button>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="field offer-active-row">
+                    <input type="checkbox" id="adBannerEnabled">
+                    <label for="adBannerEnabled">Show banner on website</label>
+                  </div>
+                </div>
+                <div class="form-actions">
+                  <button type="submit" class="btn btn-primary" id="saveAdBannerBtn"><i class="fa-solid fa-check"></i> Save Banner</button>
+                  <p class="msg" id="adBannerMsg" role="status" aria-live="polite"></p>
+                </div>
+              </form>
+            </div>
+          </div>
+
+          <!-- HOW-TO VIDEOS TAB -->
+          <div class="tab-panel" id="tab-videos">
+            <div class="panel how-to-videos-settings">
+              <div class="section-settings-head">
+                <h3><i class="fa-solid fa-circle-play"></i> How-To Videos Section</h3>
+              </div>
+              <form id="howToVideosForm" novalidate>
+                <div class="form-grid">
+                  <div class="field span2">
+                    <label for="howToVideosEyebrow">Eyebrow Text</label>
+                    <input type="text" id="howToVideosEyebrow" maxlength="80" value="Learn with Frontline" placeholder="Learn with Frontline">
+                  </div>
+                  <div class="field span2">
+                    <label for="howToVideosTitle">Section Title</label>
+                    <input type="text" id="howToVideosTitle" maxlength="120" value="How-To Videos" placeholder="How-To Videos">
+                  </div>
+                  <div class="field offer-active-row">
+                    <input type="checkbox" id="howToVideosEnabled" checked>
+                    <label for="howToVideosEnabled">Show How-To Videos on the website</label>
+                  </div>
+                </div>
+
+                <div class="how-to-video-editor-head">
+                  <div>
+                    <h4>Videos</h4>
+                    <p class="muted">Paste a public YouTube or Vimeo link, or upload an MP4/WebM video up to 50 MB. Maximum 6 videos.</p>
+                  </div>
+                  <button type="button" class="btn btn-outline btn-sm" id="addHowToVideoBtn"><i class="fa-solid fa-plus"></i> Add Video</button>
+                </div>
+                <div class="how-to-video-editor" id="howToVideoEditor"></div>
+
+                <div class="form-actions">
+                  <button type="submit" class="btn btn-primary" id="saveHowToVideosBtn"><i class="fa-solid fa-check"></i> Save How-To Videos</button>
+                  <p class="msg" id="howToVideosMsg" role="status" aria-live="polite"></p>
+                </div>
+              </form>
             </div>
           </div>
 
@@ -654,7 +811,7 @@
             <div class="avatar" id="profileAvatar">A</div>
             <div>
               <h3 id="profileEmail">staff@frontline.co.ke</h3>
-              <p id="profileRole">Role: staff</p>
+              <p id="profileRole">Role: unassigned</p>
             </div>
           </div>
           <div class="profile-meta">

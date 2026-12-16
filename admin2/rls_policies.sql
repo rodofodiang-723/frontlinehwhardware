@@ -8,6 +8,21 @@ alter table if exists public.products enable row level security;
 alter table if exists public.offers enable row level security;
 alter table if exists public.leads enable row level security;
 
+-- PostgREST needs table privileges in addition to RLS policies.
+grant usage on schema public to anon, authenticated;
+grant select on table public.products to anon, authenticated;
+grant insert, update, delete on table public.products to authenticated;
+
+do $$
+declare
+  product_id_sequence regclass := pg_get_serial_sequence('public.products', 'id')::regclass;
+begin
+  if product_id_sequence is not null then
+    execute format('grant usage, select on sequence %s to authenticated', product_id_sequence);
+  end if;
+end;
+$$;
+
 -- Cleanup old policies so this script can be rerun safely.
 drop policy if exists products_public_read on public.products;
 drop policy if exists products_staff_insert on public.products;
@@ -37,7 +52,7 @@ on public.products
 for insert
 to authenticated
 with check (
-  coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') in ('admin', 'manager', 'staff')
+  lower(coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '')) in ('admin', 'manager', 'staff')
 );
 
 create policy products_staff_update
@@ -45,10 +60,10 @@ on public.products
 for update
 to authenticated
 using (
-  coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') in ('admin', 'manager', 'staff')
+  lower(coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '')) in ('admin', 'manager', 'staff')
 )
 with check (
-  coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') in ('admin', 'manager', 'staff')
+  lower(coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '')) in ('admin', 'manager', 'staff')
 );
 
 create policy products_admin_delete
@@ -56,7 +71,7 @@ on public.products
 for delete
 to authenticated
 using (
-  coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') in ('admin', 'manager')
+  lower(coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '')) in ('admin', 'manager')
 );
 
 -- OFFERS: anonymous visitors can read active offers; staff can read all offers.

@@ -4,16 +4,26 @@
 let SUPABASE_URL = 'https://bgnykjzxnknyvefytnjj.supabase.co'.trim();
 let SUPABASE_ANON_KEY = 'sb_publishable_VSzgwX0q4NsjFezuua_dCQ_Br1bE9EE'.trim();
 let BACKEND_CONFIGURED = false;
+let STOREFRONT_ASSET_PREFIX = '../index_24/';
 
 let supabaseClient = null;
 let SUPABASE_LOAD_ERROR = null;
 let allProducts = [];
+let homepageDealProducts = {
+  dealsUnder100: [],
+  deals101500: [],
+  deals5011000: []
+};
 let allLeads = [];
 let allOffers = [];
 let editingPhotoFile = null;
 let editingOfferPhotoFile = null;
+let adBannerFile = null;
+let adBannerMediaUrl = '';
+let adBannerMediaType = '';
+let adBannerPreviewObjectUrl = '';
 let currentSession = null;
-let currentUserRole = 'staff';
+let currentUserRole = '';
 let authSubscription = null;
 
 window.addEventListener('error', (event)=>{
@@ -45,6 +55,48 @@ const state = {
   offers:{ page:1, pageSize:8, search:'', active:'', sort:'sort_asc' },
   leads:{ page:1, pageSize:8, search:'', source:'', sort:'date_desc' }
 };
+const IMAGE_UPLOAD_QUALITY_KEY = 'frontlineImageUploadQuality';
+const IMAGE_FALLBACK_DATA_URL = 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2264%22 height=%2264%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 fill=%22%23eee%22/%3E%3C/svg%3E';
+let heicConverterPromise = null;
+const HOMEPAGE_DEAL_SECTIONS = [
+  { key:'dealsUnder100', pickerId:'homepageDealProductsUnder100', title:'The KES 99 Bob Zone' },
+  { key:'deals101500', pickerId:'homepageDealProducts101500', title:'Big Value Under KES 500' },
+  { key:'deals5011000', pickerId:'homepageDealProducts5011000', title:'Your First Workshop' }
+];
+
+async function convertHeicToJpeg(file, quality){
+  heicConverterPromise ||= import('https://cdn.jsdelivr.net/npm/@keeratita/heic-converter@0.4.1/dist/index.mjs');
+  const { convertHeic } = await heicConverterPromise;
+  return convertHeic(file, { to:'jpeg', quality });
+}
+
+function getImageUploadQuality(){
+  try{
+    const savedQuality = Number(localStorage.getItem(IMAGE_UPLOAD_QUALITY_KEY));
+    if(Number.isFinite(savedQuality) && savedQuality >= 40 && savedQuality <= 100){
+      return savedQuality / 100;
+    }
+  }catch(_err){}
+  return 0.82;
+}
+
+function initImageUploadQualityControl(){
+  const slider = document.getElementById('imageUploadQuality');
+  const output = document.getElementById('imageUploadQualityValue');
+  if(!slider || !output) return;
+
+  slider.value = String(Math.round(getImageUploadQuality() * 100));
+  const updateQuality = ()=>{
+    const percentage = Number(slider.value);
+    output.value = `${percentage}%`;
+    output.textContent = `${percentage}%`;
+    try{
+      localStorage.setItem(IMAGE_UPLOAD_QUALITY_KEY, String(percentage));
+    }catch(_err){}
+  };
+  slider.addEventListener('input', updateQuality);
+  updateQuality();
+}
 
 function recomputeBackendConfigured(){
   const isSupabaseUrlValid = /^https:\/\/bgnykjzxnknyvefytnjj\.supabase\.co$/i.test(SUPABASE_URL);
@@ -81,6 +133,9 @@ async function loadRuntimeConfig(){
        (configuredKey.startsWith('sb_publishable_') || configuredKey.startsWith('eyJ'))){
       SUPABASE_URL = configuredUrl;
       SUPABASE_ANON_KEY = configuredKey;
+      if(['../', '../index_24/'].includes(cfg?.storefrontAssetPrefix)){
+        STOREFRONT_ASSET_PREFIX = cfg.storefrontAssetPrefix;
+      }
     }else{
       console.warn('Rejected invalid Supabase runtime configuration.');
     }
@@ -103,6 +158,15 @@ function setMessage(id, type, text){
   const msg = document.getElementById(id);
   msg.className = `msg show ${type}`;
   msg.textContent = text;
+}
+
+function normalizeImageDecodeMessage(raw){
+  const message = String(raw || '').trim();
+  if(!message) return 'This image could not be decoded. Please try another file.';
+  if(/source image could not be decoded|could not be decoded|image.*decode|decode.*image/i.test(message)){
+    return 'This image could not be decoded. Please try another file or re-save it as a JPG, PNG, or WebP.';
+  }
+  return message;
 }
 
 function clearMessage(id){
@@ -151,6 +215,26 @@ function applySiteSettings(settings = DEFAULT_SITE_SETTINGS){
   document.getElementById('popularCategoriesEyebrow').value = popular.eyebrow || DEFAULT_SITE_SETTINGS.popularCategories.eyebrow;
   document.getElementById('popularCategoriesTitle').value = popular.title || DEFAULT_SITE_SETTINGS.popularCategories.title;
 
+  const advertisement = settings.advertisement || {};
+  document.getElementById('adBannerTitle').value = advertisement.title || '';
+  document.getElementById('adBannerText').value = advertisement.text || '';
+  document.getElementById('adBannerLink').value = advertisement.link || '';
+  document.getElementById('adBannerEnabled').checked = advertisement.enabled === true;
+  adBannerMediaUrl = advertisement.mediaUrl || '';
+  adBannerMediaType = advertisement.mediaType || '';
+  renderAdminAdBannerPreview(adBannerMediaUrl, adBannerMediaType);
+
+  const howToVideos = settings.howToVideos || {};
+  document.getElementById('howToVideosEyebrow').value = howToVideos.eyebrow || 'Learn with Frontline';
+  document.getElementById('howToVideosTitle').value = howToVideos.title || 'How-To Videos';
+  document.getElementById('howToVideosEnabled').checked = howToVideos.enabled !== false;
+  renderHowToVideoEditor(Array.isArray(howToVideos.videos) ? howToVideos.videos : []);
+
+  const fridayFest = settings.fridayFest || {};
+  document.getElementById('fridayFestEyebrow').value = fridayFest.eyebrow || 'FRONTLINE FRIDAY FEST';
+  document.getElementById('fridayFestTitle').value = fridayFest.title || 'FRONTLINE FRIDAY FEST';
+  document.getElementById('fridayFestConfettiEnabled').checked = fridayFest.confettiEnabled !== false;
+
   const cards = Array.isArray(popular.cards) && popular.cards.length ? popular.cards : DEFAULT_SITE_SETTINGS.popularCategories.cards;
   for (let i = 0; i < 5; i++) {
     const card = cards[i] || {};
@@ -167,6 +251,451 @@ function applySiteSettings(settings = DEFAULT_SITE_SETTINGS){
   }
 }
 
+function renderAdminAdBannerPreview(mediaUrl, mediaType, localFile = null){
+  const preview = document.getElementById('adBannerPreview');
+  if(!preview) return;
+  if(adBannerPreviewObjectUrl){
+    URL.revokeObjectURL(adBannerPreviewObjectUrl);
+    adBannerPreviewObjectUrl = '';
+  }
+  preview.replaceChildren();
+  if(!mediaUrl && !localFile){
+    const icon = document.createElement('i');
+    icon.className = 'fa-solid fa-photo-film';
+    const label = document.createElement('span');
+    label.textContent = 'No media selected';
+    preview.append(icon, label);
+    return;
+  }
+
+  const source = localFile ? (adBannerPreviewObjectUrl = URL.createObjectURL(localFile)) : mediaUrl;
+  if(mediaType === 'video'){
+    const video = document.createElement('video');
+    video.controls = true;
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = 'metadata';
+    video.src = source;
+    preview.append(video);
+  }else{
+    const image = document.createElement('img');
+    image.src = source;
+    image.alt = 'Advertisement preview';
+    preview.append(image);
+  }
+}
+
+function detectVideoContentType(file){
+  const type = String(file?.type || '').toLowerCase();
+  const extension = String(file?.name || '').toLowerCase().split('.').pop();
+  if(type === 'video/mp4' || extension === 'mp4') return 'video/mp4';
+  if(type === 'video/webm' || extension === 'webm') return 'video/webm';
+  if(type === 'video/quicktime' || extension === 'mov') return 'video/quicktime';
+  return '';
+}
+
+async function uploadVideoToStorage(file, contentType, folder){
+  const extensions = { 'video/mp4':'mp4', 'video/webm':'webm', 'video/quicktime':'mov' };
+  const extension = extensions[contentType];
+  if(!extension) throw new Error('Choose an MP4, WebM, or MOV video.');
+  const path = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2,8)}.${extension}`;
+  const uploadErrors = [];
+  for(const bucketName of ['offer-photos', 'offers', 'product-photos', 'product-photo']){
+    const { error } = await supabaseClient.storage.from(bucketName).upload(path, file, {
+      cacheControl:'3600', contentType, upsert:false
+    });
+    if(error){
+      uploadErrors.push(`${bucketName}: ${error.message || 'Upload failed.'}`);
+      continue;
+    }
+    const { data } = supabaseClient.storage.from(bucketName).getPublicUrl(path);
+    if(data?.publicUrl) return data.publicUrl;
+    throw new Error('Video uploaded, but no public URL was returned.');
+  }
+  throw new Error(`Video upload failed (${uploadErrors.join(' | ')}). Check the media bucket configuration and Storage upload policies.`);
+}
+
+document.getElementById('adBannerMedia')?.addEventListener('change', async (event)=>{
+  const file = event.target.files?.[0];
+  if(!file) return;
+  const videoType = detectVideoContentType(file);
+  if(videoType && file.size > 50 * 1024 * 1024){
+    event.target.value = '';
+    showToast('err', 'Videos must be 50 MB or smaller.');
+    return;
+  }
+  try{
+    if(videoType){
+      adBannerFile = file;
+      adBannerMediaType = 'video';
+    }else{
+      adBannerFile = await prepareImage(file);
+      adBannerMediaType = 'image';
+    }
+    renderAdminAdBannerPreview('', adBannerMediaType, adBannerFile);
+    setMessage('adBannerMsg', 'ok', 'Media ready. Save the banner to publish it.');
+  }catch(error){
+    adBannerFile = null;
+    event.target.value = '';
+    renderAdminAdBannerPreview(adBannerMediaUrl, adBannerMediaType);
+    setMessage('adBannerMsg', 'err', error.message || 'Could not prepare this media.');
+  }
+});
+
+function renderHowToVideoEditor(videos = []){
+  const editor = document.getElementById('howToVideoEditor');
+  if(!editor) return;
+  editor.replaceChildren();
+  const items = Array.isArray(videos) && videos.length ? videos : [{}];
+  items.slice(0, 6).forEach((video, index)=> addHowToVideoEditorRow(video, index + 1));
+}
+
+function normalizeHowToVideoUrl(value){
+  let raw = String(value || '').trim();
+  if(!raw) return '';
+  if(!/^https?:\/\//i.test(raw) && /^(?:www\.)?(?:youtube\.com|youtube-nocookie\.com|youtu\.be|vimeo\.com)(?:\/|$)/i.test(raw)){
+    raw = `https://${raw}`;
+  }
+  try{
+    const url = new URL(raw);
+    if(url.protocol !== 'https:' || url.username || url.password) return '';
+    const host = url.hostname.toLowerCase().replace(/^www\./, '');
+    if(['youtube.com', 'youtube-nocookie.com', 'm.youtube.com', 'music.youtube.com'].includes(host) || host === 'youtu.be'){
+      const parts = url.pathname.split('/').filter(Boolean);
+      const id = host === 'youtu.be'
+        ? parts[0]
+        : url.searchParams.get('v') || (['embed', 'shorts', 'live'].includes(parts[0]) ? parts[1] : '');
+      return id ? url.href : '';
+    }
+    if(host === 'vimeo.com' || host === 'player.vimeo.com'){
+      return url.pathname.split('/').some(part => /^\d+$/.test(part)) ? url.href : '';
+    }
+    return /\.(mp4|webm)$/i.test(url.pathname) ? url.href : '';
+  }catch(_err){
+    return '';
+  }
+}
+
+function addHowToVideoEditorRow(video = {}, index = null){
+  const editor = document.getElementById('howToVideoEditor');
+  if(!editor) return;
+  if(editor.children.length >= 6){
+    showToast('err', 'You can add up to 6 How-To videos.');
+    return;
+  }
+
+  const row = document.createElement('div');
+  row.className = 'how-to-video-row';
+
+  const titleField = document.createElement('div');
+  titleField.className = 'field';
+  const titleLabel = document.createElement('label');
+  titleLabel.textContent = 'Video title';
+  const titleInput = document.createElement('input');
+  titleInput.type = 'text';
+  titleInput.className = 'how-to-video-title';
+  titleInput.maxLength = 120;
+  titleInput.placeholder = 'e.g. How to choose a drill';
+  titleInput.value = video.title || '';
+  titleField.append(titleLabel, titleInput);
+
+  const urlField = document.createElement('div');
+  urlField.className = 'field';
+  const urlLabel = document.createElement('label');
+  urlLabel.textContent = 'Video URL';
+  const urlInput = document.createElement('input');
+  urlInput.type = 'url';
+  urlInput.className = 'how-to-video-url';
+  urlInput.placeholder = 'YouTube, Vimeo, or direct MP4/WebM URL';
+  urlInput.value = video.url || '';
+  urlField.append(urlLabel, urlInput);
+
+  const uploadField = document.createElement('div');
+  uploadField.className = 'field how-to-video-upload-field';
+  const uploadLabel = document.createElement('label');
+  uploadLabel.textContent = 'Or upload MP4/WebM (max 50 MB)';
+  const uploadInput = document.createElement('input');
+  uploadInput.type = 'file';
+  uploadInput.accept = 'video/mp4,video/webm,.mp4,.webm';
+  uploadInput.className = 'how-to-video-file';
+  const uploadStatus = document.createElement('small');
+  uploadStatus.className = 'how-to-video-upload-status';
+  uploadStatus.setAttribute('role', 'status');
+  const preview = document.createElement('video');
+  preview.className = 'how-to-video-upload-preview';
+  preview.controls = true;
+  preview.playsInline = true;
+  preview.preload = 'metadata';
+  preview.hidden = true;
+  let previewObjectUrl = '';
+  uploadInput.addEventListener('change', async ()=>{
+    const file = uploadInput.files?.[0];
+    if(!file) return;
+    const contentType = detectVideoContentType(file);
+    if(!['video/mp4', 'video/webm'].includes(contentType)){
+      uploadStatus.className = 'how-to-video-upload-status error';
+      uploadStatus.textContent = 'Choose an MP4 or WebM video file.';
+      uploadInput.value = '';
+      return;
+    }
+    if(file.size > 50 * 1024 * 1024){
+      uploadStatus.className = 'how-to-video-upload-status error';
+      uploadStatus.textContent = 'Videos must be 50 MB or smaller.';
+      uploadInput.value = '';
+      return;
+    }
+    if(!supabaseClient || !BACKEND_CONFIGURED || !isAllowed('edit_product')){
+      uploadStatus.className = 'how-to-video-upload-status error';
+      uploadStatus.textContent = 'Sign in with a staff account that can edit website sections before uploading.';
+      uploadInput.value = '';
+      return;
+    }
+
+    if(previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
+    previewObjectUrl = URL.createObjectURL(file);
+    preview.src = previewObjectUrl;
+    preview.hidden = false;
+    row.dataset.uploading = 'true';
+    uploadInput.disabled = true;
+    uploadStatus.className = 'how-to-video-upload-status';
+    uploadStatus.textContent = 'Uploading video...';
+    try{
+      const publicUrl = await uploadVideoToStorage(file, contentType, 'how-to-videos');
+      urlInput.value = publicUrl;
+      URL.revokeObjectURL(previewObjectUrl);
+      previewObjectUrl = '';
+      preview.src = publicUrl;
+      uploadStatus.className = 'how-to-video-upload-status success';
+      uploadStatus.textContent = 'Upload complete. Save How-To Videos to publish it.';
+    }catch(error){
+      uploadStatus.className = 'how-to-video-upload-status error';
+      uploadStatus.textContent = error.message || 'Video upload failed.';
+    }finally{
+      delete row.dataset.uploading;
+      uploadInput.disabled = false;
+      uploadInput.value = '';
+    }
+  });
+  uploadLabel.append(uploadInput);
+  uploadField.append(uploadLabel, uploadStatus, preview);
+
+  const descriptionField = document.createElement('div');
+  descriptionField.className = 'field';
+  const descriptionLabel = document.createElement('label');
+  descriptionLabel.textContent = 'Short description';
+  const descriptionInput = document.createElement('input');
+  descriptionInput.type = 'text';
+  descriptionInput.className = 'how-to-video-description';
+  descriptionInput.maxLength = 180;
+  descriptionInput.placeholder = 'Optional';
+  descriptionInput.value = video.description || '';
+  descriptionField.append(descriptionLabel, descriptionInput);
+
+  const removeButton = document.createElement('button');
+  removeButton.type = 'button';
+  removeButton.className = 'btn btn-danger btn-sm remove-how-to-video';
+  removeButton.title = 'Remove video';
+  removeButton.innerHTML = '<i class="fa-solid fa-trash"></i>';
+  removeButton.addEventListener('click', ()=>{
+    if(previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
+    row.remove();
+  });
+
+  row.append(titleField, urlField, descriptionField, uploadField, removeButton);
+  editor.append(row);
+  if(index === null) titleInput.focus();
+}
+
+document.getElementById('addHowToVideoBtn')?.addEventListener('click', ()=> addHowToVideoEditorRow());
+
+document.getElementById('howToVideosForm')?.addEventListener('submit', async (event)=>{
+  event.preventDefault();
+  if(!isAllowed('edit_product')){
+    setMessage('howToVideosMsg', 'err', 'You do not have permission to edit website sections.');
+    return;
+  }
+  if(!supabaseClient || !BACKEND_CONFIGURED){
+    setMessage('howToVideosMsg', 'err', 'Backend is not configured.');
+    return;
+  }
+
+  const eyebrow = document.getElementById('howToVideosEyebrow').value.trim();
+  const title = document.getElementById('howToVideosTitle').value.trim();
+  const enabled = document.getElementById('howToVideosEnabled').checked;
+  const rows = Array.from(document.querySelectorAll('.how-to-video-row'));
+  if(rows.some(row => row.dataset.uploading === 'true')){
+    setMessage('howToVideosMsg', 'err', 'Wait for each video upload to finish before saving.');
+    return;
+  }
+  const enteredVideos = rows.map((row)=>({
+    title: row.querySelector('.how-to-video-title')?.value.trim() || '',
+    url: row.querySelector('.how-to-video-url')?.value.trim() || '',
+    description: row.querySelector('.how-to-video-description')?.value.trim() || ''
+  })).filter((video)=> video.title || video.url || video.description);
+
+  const invalidVideo = enteredVideos.find(video => video.url && !normalizeHowToVideoUrl(video.url));
+  if(invalidVideo){
+    setMessage('howToVideosMsg', 'err', 'That video link is not supported. Use a public HTTPS YouTube/Vimeo link or a direct MP4/WebM URL.');
+    return;
+  }
+  if(enabled && enteredVideos.some((video)=> !video.url)){
+    setMessage('howToVideosMsg', 'err', 'Every listed video needs a URL, or remove the empty row.');
+    return;
+  }
+  const videos = enteredVideos.slice(0, 6).map(video => ({
+    ...video,
+    url: normalizeHowToVideoUrl(video.url)
+  }));
+
+  const button = document.getElementById('saveHowToVideosBtn');
+  button.disabled = true;
+  button.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Saving...';
+  try{
+    const existing = await supabaseClient
+      .from('site_settings')
+      .select('settings')
+      .eq('id', 'storefront')
+      .maybeSingle();
+    if(existing.error) throw existing.error;
+    const currentSettings = existing.data?.settings || {};
+    const howToVideos = {
+      enabled,
+      eyebrow: eyebrow || 'Learn with Frontline',
+      title: title || 'How-To Videos',
+      videos
+    };
+    const settings = { ...currentSettings, howToVideos };
+    const { error } = await supabaseClient.from('site_settings').upsert({
+      id: 'storefront',
+      settings,
+      updated_at: new Date().toISOString()
+    }, { onConflict: 'id' });
+    if(error) throw error;
+    setMessage('howToVideosMsg', 'ok', 'How-To Videos saved. Refresh the storefront to see the changes.');
+    logAdminActionSafe('update_how_to_videos', 'site_settings', 'storefront', howToVideos);
+  }catch(error){
+    setMessage('howToVideosMsg', 'err', `Could not save How-To Videos: ${error.message || 'Unknown error.'}`);
+  }finally{
+    button.disabled = false;
+    button.innerHTML = '<i class="fa-solid fa-check"></i> Save How-To Videos';
+  }
+});
+
+document.getElementById('fridayFestForm')?.addEventListener('submit', async (event)=>{
+  event.preventDefault();
+  if(!isAllowed('edit_product')){
+    setMessage('fridayFestMsg', 'err', 'You do not have permission to edit website sections.');
+    return;
+  }
+  if(!supabaseClient || !BACKEND_CONFIGURED){
+    setMessage('fridayFestMsg', 'err', 'Backend is not configured.');
+    return;
+  }
+
+  const fridayFest = {
+    eyebrow: document.getElementById('fridayFestEyebrow').value.trim() || 'FRONTLINE FRIDAY FEST',
+    title: document.getElementById('fridayFestTitle').value.trim() || 'FRONTLINE FRIDAY FEST',
+    confettiEnabled: document.getElementById('fridayFestConfettiEnabled').checked
+  };
+  const button = document.getElementById('saveFridayFestBtn');
+  button.disabled = true;
+  button.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Saving...';
+  try{
+    const existing = await supabaseClient
+      .from('site_settings')
+      .select('settings')
+      .eq('id', 'storefront')
+      .maybeSingle();
+    if(existing.error) throw existing.error;
+    const settings = { ...(existing.data?.settings || {}), fridayFest };
+    const { error } = await supabaseClient.from('site_settings').upsert({
+      id: 'storefront',
+      settings,
+      updated_at: new Date().toISOString()
+    }, { onConflict: 'id' });
+    if(error) throw error;
+    setMessage('fridayFestMsg', 'ok', 'Friday Fest updated. Refresh the storefront to see the changes.');
+    logAdminActionSafe('update_friday_fest', 'site_settings', 'storefront', fridayFest);
+  }catch(error){
+    setMessage('fridayFestMsg', 'err', `Could not save Friday Fest: ${error.message || 'Unknown error.'}`);
+  }finally{
+    button.disabled = false;
+    button.innerHTML = '<i class="fa-solid fa-check"></i> Update Friday Fest';
+  }
+});
+
+document.getElementById('clearAdBannerMedia')?.addEventListener('click', ()=>{
+  adBannerFile = null;
+  adBannerMediaUrl = '';
+  adBannerMediaType = '';
+  document.getElementById('adBannerMedia').value = '';
+  renderAdminAdBannerPreview('', '');
+  clearMessage('adBannerMsg');
+});
+
+document.getElementById('adBannerForm')?.addEventListener('submit', async (event)=>{
+  event.preventDefault();
+  if(!isAllowed('edit_offer')){
+    setMessage('adBannerMsg', 'err', 'You do not have permission to edit advertisements.');
+    return;
+  }
+  if(!supabaseClient || !BACKEND_CONFIGURED){
+    setMessage('adBannerMsg', 'err', 'Backend is not configured.');
+    return;
+  }
+
+  const enabled = document.getElementById('adBannerEnabled').checked;
+  const title = document.getElementById('adBannerTitle').value.trim();
+  const text = document.getElementById('adBannerText').value.trim();
+  const link = document.getElementById('adBannerLink').value.trim();
+  if(enabled && (!title || (!adBannerFile && !adBannerMediaUrl))){
+    setMessage('adBannerMsg', 'err', 'Add a heading and image or video before showing the banner.');
+    return;
+  }
+
+  const button = document.getElementById('saveAdBannerBtn');
+  button.disabled = true;
+  button.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Saving...';
+  try{
+    let mediaUrl = adBannerMediaUrl;
+    let mediaType = adBannerMediaType;
+    if(adBannerFile){
+      if(mediaType === 'video'){
+        mediaUrl = await uploadVideoToStorage(adBannerFile, detectVideoContentType(adBannerFile), 'advertisements');
+      }else{
+        const uploaded = await uploadImageToStorage(adBannerFile, ['offer-photos', 'offers', 'product-photos', 'product-photo'], 'advertisements');
+        mediaUrl = uploaded.publicUrl;
+        mediaType = 'image';
+      }
+    }
+
+    const existing = await supabaseClient.from('site_settings').select('settings').eq('id', 'storefront').maybeSingle();
+    if(existing.error) throw existing.error;
+    const currentSettings = existing.data?.settings || {};
+    const settings = {
+      ...currentSettings,
+      advertisement: { enabled, title, text, link, mediaUrl, mediaType }
+    };
+    const { error } = await supabaseClient.from('site_settings').upsert({
+      id:'storefront', settings, updated_at:new Date().toISOString()
+    }, { onConflict:'id' });
+    if(error) throw error;
+
+    adBannerFile = null;
+    adBannerMediaUrl = mediaUrl;
+    adBannerMediaType = mediaType;
+    renderAdminAdBannerPreview(mediaUrl, mediaType);
+    document.getElementById('adBannerMedia').value = '';
+    setMessage('adBannerMsg', 'ok', 'Banner saved. Refresh the storefront to see your changes.');
+    logAdminActionSafe('update_advertisement_banner', 'site_settings', 'storefront', settings.advertisement);
+  }catch(error){
+    setMessage('adBannerMsg', 'err', `Could not save banner: ${error.message || 'Unknown error.'}`);
+  }finally{
+    button.disabled = false;
+    button.innerHTML = '<i class="fa-solid fa-check"></i> Save Banner';
+  }
+});
+
 async function loadSiteSettings(){
   if(!supabaseClient) return;
   const { data, error } = await supabaseClient
@@ -178,7 +707,15 @@ async function loadSiteSettings(){
     console.warn('Could not load site settings:', error.message);
     return;
   }
-  if(data?.settings) applySiteSettings(data.settings);
+  if(data?.settings){
+    applySiteSettings(data.settings);
+    const savedDealProducts = data.settings.homepageDealProducts || {};
+    homepageDealProducts = Object.fromEntries(HOMEPAGE_DEAL_SECTIONS.map(section=>[
+      section.key,
+      Array.isArray(savedDealProducts[section.key]) ? savedDealProducts[section.key].map(String) : []
+    ]));
+    renderHomepageDealProductPickers();
+  }
 }
 
 document.getElementById('sectionForm')?.addEventListener('submit', async (event)=>{
@@ -348,25 +885,29 @@ function isAllowed(action){
   return ['view'].includes(action);
 }
 
-const localProductImages = [
-  { match: /hinge/i, image: '../index_24/gallery-images/New folder/6a54faa400a4143030ab1dd8_SOFT CLOSING CONCEALED HINGES F-BEND - 4 HOLES B.png' },
-  { match: /bonded washer|self screw/i, image: '../index_24/gallery-images/New folder/6971c655936289dea74eecbe_696de03240705a9f7442635b_Self20Screw20robustline20Head20Bonded%20Washer.webp' },
-  { match: /self drilling|buggle head/i, image: '../index_24/gallery-images/New folder/6a69f7d6b2e2c15d5be3c3cf_SELF_DRILLING_SCREW_main_img.jpg' },
-  { match: /chipboard screw|mdf screw/i, image: '../index_24/gallery-images/New folder/6a6a265375b653a08d9ddc87_Self Drilling Screw CSK.jpg' },
-  { match: /circular saw/i, image: '../index_24/gallery-images/New folder/6a6c51f9327b3047920208a9_Circular Saw-p-2000.webp' },
-  { match: /chisel/i, image: '../index_24/gallery-images/New folder/6a1fe38950cb4e7040ca05ce_4 pcs set.png' },
-  { match: /silicone gun|caulking gun/i, image: '../index_24/gallery-images/New folder/6a2aca0a3e79d680ddfedf66_silicone-gun orange.webp' },
-  { match: /combination plier|long nose plier|plier/i, image: '../index_24/gallery-images/New folder/6a855139ff9aec26af992e0f_Combination Plier.webp' },
-  { match: /planer/i, image: '../index_24/gallery-images/New folder/6a213a6ec468fdeaf63adde7_A39 Half Planer (2).png' },
-  { match: /hasp|staple/i, image: '../index_24/gallery-images/New folder/6a3e9fc0e49449c817fd6aea_Heavy Hasp & Staple Black 1.png' }
-];
+function getProductPermissionGuidance(stage){
+  if(!currentUserRole){
+    return 'Your account has no recognized App Metadata role. Set app_metadata.role to staff, manager, or admin in Supabase Authentication > Users, then sign out and back in.';
+  }
+  if(stage === 'photo upload'){
+    return 'Supabase denied the product photo upload. Run admin2/security_hardening.sql in the SQL Editor for this project, and confirm the media_staff_insert Storage policy and authenticated Storage grants are present.';
+  }
+  return 'Supabase denied the product database write. Run admin2/rls_policies.sql in the SQL Editor for this project, and confirm the products_staff_insert/products_staff_update policies and authenticated table grants are present.';
+}
+
+const localProductImages = [];
 function resolveProductImage(product, fallback){
   const text = `${product?.name || ''} ${product?.slug || ''}`;
   return localProductImages.find(item => item.match.test(text))?.image || fallback || '';
 }
 
+function resolveCatalogueImageUrl(imageFile){
+  return `${STOREFRONT_ASSET_PREFIX}products/catalogue/${imageFile}`;
+}
+
 function resolveRole(session){
-  return String(session?.user?.app_metadata?.role || 'staff').toLowerCase();
+  const role = String(session?.user?.app_metadata?.role || '').trim().toLowerCase();
+  return ['admin', 'manager', 'staff'].includes(role) ? role : '';
 }
 
 function formatSessionExpiry(session){
@@ -382,8 +923,8 @@ function updateProfile(session){
   currentUserRole = role;
   document.getElementById('whoami').textContent = email;
   document.getElementById('profileEmail').textContent = email;
-  document.getElementById('profileRole').textContent = `Role: ${role}`;
-  document.getElementById('roleBadge').textContent = `Role: ${role}`;
+  document.getElementById('profileRole').textContent = `Role: ${role || 'unassigned'}`;
+  document.getElementById('roleBadge').textContent = `Role: ${role || 'unassigned'}`;
   document.getElementById('profileInitial').textContent = first;
   document.getElementById('profileAvatar').textContent = first;
   document.getElementById('lastLogin').textContent = new Date().toLocaleString();
@@ -518,6 +1059,46 @@ function extractArrayLiteral(source, marker){
   return null;
 }
 
+function parseArrayLiteral(literal, label){
+  let normalized = '';
+  let inString = false;
+  let escaped = false;
+
+  for(let i = 0; i < literal.length; i++){
+    const ch = literal[i];
+    if(inString){
+      normalized += ch;
+      if(escaped){
+        escaped = false;
+      }else if(ch === '\\'){
+        escaped = true;
+      }else if(ch === '"'){
+        inString = false;
+      }
+      continue;
+    }
+
+    if(ch === '"'){
+      inString = true;
+      normalized += ch;
+    }else if(ch === ','){
+      let next = i + 1;
+      while(/\s/.test(literal[next] || '') && next < literal.length) next++;
+      if(literal[next] !== ']') normalized += ch;
+    }else{
+      normalized += ch;
+    }
+  }
+
+  try{
+    const rows = JSON.parse(normalized);
+    if(!Array.isArray(rows)) throw new Error('Expected an array.');
+    return rows;
+  }catch(err){
+    throw new Error(`Could not parse ${label} as product data: ${err.message}`);
+  }
+}
+
 function mapIndexProductsToPayload(productsArray, cordlessArray){
   const payload = [];
 
@@ -534,7 +1115,9 @@ function mapIndexProductsToPayload(productsArray, cordlessArray){
       availability: String(p[8] || 'In Stock').trim() || 'In Stock',
       description: String(p[5] || '').trim(),
       image_url: resolveProductImage({name: p[3], slug: p[7]}, String(p[9] || '').trim()),
-      is_top_product: false
+      colors: '',
+      sizes: '',
+      size_prices: ''
     });
   }
 
@@ -550,11 +1133,54 @@ function mapIndexProductsToPayload(productsArray, cordlessArray){
       price: 0,
       availability: 'In Stock',
       description: String(p[4] || '').trim(),
-      image_url: resolveProductImage({name: p[2], slug: p[5]}, String(p[6] || '').trim())
+      image_url: resolveProductImage({name: p[2], slug: p[5]}, String(p[6] || '').trim()),
+      colors: '',
+      sizes: '',
+      size_prices: ''
     });
   }
 
   return payload.filter(p => p.name && p.slug && p.category);
+}
+
+function mapCatalogueProductsToPayload(catalogueRows){
+  if(!Array.isArray(catalogueRows)){
+    throw new Error('Product catalogue JSON must contain an array.');
+  }
+
+  return catalogueRows.map((row, index)=>{
+    if(!row || typeof row !== 'object' || Array.isArray(row)){
+      throw new Error(`Invalid product catalogue record at row ${index + 1}.`);
+    }
+
+    const name = String(row.name || '').trim();
+    const slug = String(row.slug || '').trim();
+    const brand = String(row.brand || '').trim();
+    const category = String(row.category || '').trim();
+    const imageFile = String(row.image_file || '').trim();
+    if(!name || !slug || !brand || !category || !imageFile){
+      throw new Error(`Product catalogue record ${index + 1} is missing a name, slug, brand, category, or image.`);
+    }
+    if(/[\\/]/.test(imageFile) || imageFile === '.' || imageFile === '..'){
+      throw new Error(`Product catalogue record ${index + 1} has an invalid image filename.`);
+    }
+
+    return {
+      name,
+      slug,
+      brand_display: brand,
+      brand_key: String(row.brand_key || brand.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')),
+      model_type: String(row.model_type || ''),
+      category,
+      price: parseKesPrice(row.price_KES),
+      availability: String(row.availability || 'Check availability'),
+      description: String(row.description || 'Price and availability are confirmed on request.'),
+      image_url: resolveProductImage({name, slug}, resolveCatalogueImageUrl(imageFile)),
+      colors: String(row.colors || ''),
+      sizes: String(row.sizes || ''),
+      size_prices: String(row.size_prices || '')
+    };
+  });
 }
 
 function setImportStatus(text, tone){
@@ -564,44 +1190,106 @@ function setImportStatus(text, tone){
   el.textContent = text;
 }
 
-function pickIndexHtmlFile(){
+function pickImportFile(kind){
   return new Promise((resolve, reject)=>{
-    const input = document.getElementById('indexImportFile');
-    if(!input){
-      reject(new Error('Import file input not found.'));
+    const isCatalogue = kind === 'catalogue';
+    const input = document.getElementById(isCatalogue ? 'catalogueImportFile' : 'indexImportFile');
+    const button = document.getElementById(isCatalogue ? 'chooseCatalogueFileBtn' : 'chooseIndexFileBtn');
+    if(!input || !button){
+      reject(new Error('Import file picker is unavailable.'));
       return;
     }
 
     input.value = '';
+    const cleanup = ()=>{
+      input.onchange = null;
+      input.oncancel = null;
+      button.onclick = null;
+      button.classList.add('hidden');
+    };
     input.onchange = ()=>{
       const file = input.files && input.files[0];
       if(!file){
+        cleanup();
         reject(new Error('No file selected.'));
         return;
       }
       const reader = new FileReader();
-      reader.onload = ()=> resolve(String(reader.result || ''));
-      reader.onerror = ()=> reject(new Error('Could not read selected file.'));
+      reader.onload = ()=>{
+        cleanup();
+        resolve(String(reader.result || ''));
+      };
+      reader.onerror = ()=>{
+        cleanup();
+        reject(new Error(`Could not read ${file.name}.`));
+      };
       reader.readAsText(file);
     };
-    input.click();
+    input.oncancel = ()=>{
+      cleanup();
+      const error = new Error('File selection cancelled.');
+      error.name = 'AbortError';
+      reject(error);
+    };
+    button.onclick = ()=> input.click();
+    button.classList.remove('hidden');
   });
 }
 
 async function readIndexSourceForImport(){
-  try{
-    setImportStatus('Reading storefront products...', '');
-    const response = await fetchWithTimeout('../index_24/index_24.js', { cache: 'no-store' }, 10000);
-    if(response.ok){
-      return await response.text();
+  setImportStatus('Reading storefront products...', '');
+  for(const path of ['../index_24.js', '../index_24/index_24.js']){
+    try{
+      const response = await fetchWithTimeout(path, { cache: 'no-store' }, 10000);
+      if(response.ok) return await response.text();
+      console.info(`Could not read storefront script at ${path}: request failed with ${response.status}.`);
+    }catch(err){
+      console.info(`Could not read storefront script at ${path}.`, err);
     }
-  }catch(err){
-    // Fall back to manual file picker when fetch is blocked on local file:// pages.
   }
 
-  showToast('err','Auto-read blocked by browser. Select index_24.js manually to continue import.');
-  setImportStatus('Waiting for file selection...', '');
-  return await pickIndexHtmlFile();
+  console.info('Could not auto-read the storefront script; requesting a manual file selection.');
+  setImportStatus('Automatic access unavailable. Choose index_24.js to continue.', '');
+  return await pickImportFile('index');
+}
+
+async function readCatalogueForImport(required){
+  if(!required) return [];
+
+  setImportStatus('Reading product catalogue...', '');
+  for(const path of ['../products/catalogue.json', '../index_24/products/catalogue.json']){
+    let response;
+    try{
+      response = await fetchWithTimeout(path, { cache: 'no-store' }, 12000);
+    }catch(err){
+      console.info(`Could not read product catalogue at ${path}.`, err);
+      continue;
+    }
+    if(!response.ok){
+      console.info(`Could not read product catalogue at ${path}: request failed with ${response.status}.`);
+      continue;
+    }
+    let rows;
+    try{
+      rows = await response.json();
+    }catch(err){
+      throw new Error(`Could not parse product catalogue at ${path}: ${err.message}`);
+    }
+    if(!Array.isArray(rows)) throw new Error('Product catalogue JSON must contain an array.');
+    return rows;
+  }
+
+  console.info('Could not auto-read the product catalogue; requesting a manual file selection.');
+  setImportStatus('Choose products/catalogue.json to import the full catalogue.', '');
+  const source = await pickImportFile('catalogue');
+  let rows;
+  try{
+    rows = JSON.parse(source);
+  }catch(_err){
+    throw new Error('The selected catalogue file is not valid JSON.');
+  }
+  if(!Array.isArray(rows)) throw new Error('Product catalogue JSON must contain an array.');
+  return rows;
 }
 
 async function importProductsFromIndex(){
@@ -627,9 +1315,11 @@ async function importProductsFromIndex(){
   btn.disabled = true;
   btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Importing...';
   setImportStatus('Starting import...', '');
+  let importStage = 'reading storefront files';
 
   try{
     const source = await readIndexSourceForImport();
+    importStage = 'parsing storefront products';
     setImportStatus('Parsing products...', '');
     const productsLiteral =
       extractArrayLiteral(source, 'let products =') ||
@@ -642,10 +1332,13 @@ async function importProductsFromIndex(){
       throw new Error('Could not find products array in index_24.js.');
     }
 
-    const productsArray = Function('"use strict"; return (' + productsLiteral + ');')();
-    const cordlessArray = cordlessLiteral ? Function('"use strict"; return (' + cordlessLiteral + ');')() : [];
+    const productsArray = parseArrayLiteral(productsLiteral, 'products');
+    const cordlessArray = cordlessLiteral ? parseArrayLiteral(cordlessLiteral, 'cordless products') : [];
 
     const mapped = mapIndexProductsToPayload(productsArray, cordlessArray);
+    importStage = 'reading catalogue';
+    const catalogueRows = await readCatalogueForImport(source.includes('loadCatalogueProducts'));
+    mapped.push(...mapCatalogueProductsToPayload(catalogueRows));
     if(!mapped.length){
       throw new Error('No valid products found to import.');
     }
@@ -654,6 +1347,7 @@ async function importProductsFromIndex(){
     const dedupedMap = new Map();
     mapped.forEach(item => dedupedMap.set(item.slug, item));
     const deduped = [...dedupedMap.values()];
+    importStage = 'checking existing products';
     setImportStatus(`Comparing ${deduped.length} slugs...`, '');
 
     const { data: existingRows, error: existingErr } = await supabaseClient
@@ -674,6 +1368,7 @@ async function importProductsFromIndex(){
       }
     });
 
+    importStage = 'saving new products';
     setImportStatus(`Saving ${toInsert.length} new, ${toUpdate.length} updates...`, '');
 
     if(toInsert.length){
@@ -681,6 +1376,7 @@ async function importProductsFromIndex(){
       if(error) throw error;
     }
 
+    importStage = 'updating existing products';
     for(const row of toUpdate){
       const { id, ...payload } = row;
       const { error } = await supabaseClient.from('products').update(payload).eq('id', id);
@@ -691,8 +1387,13 @@ async function importProductsFromIndex(){
     setImportStatus(`Done: ${deduped.length} imported`, 'ok');
     loadProducts();
   }catch(err){
-    showToast('err', err.message || 'Import failed.');
-    setImportStatus('Import failed', 'err');
+    if(err.name === 'AbortError'){
+      setImportStatus('Import cancelled.', '');
+    }else{
+      const errorMessage = err?.message || String(err) || 'Unknown error.';
+      showToast('err', `Import failed during ${importStage}: ${errorMessage}`);
+      setImportStatus(`Import failed during ${importStage}: ${errorMessage}`, 'err');
+    }
   }finally{
     btn.disabled = false;
     btn.innerHTML = original;
@@ -733,36 +1434,117 @@ function setOfferUploadStatus(mode, text){
   document.getElementById('offerUploadStatusText').textContent = text;
 }
 
-async function optimizeImageFile(file){
-  if(!file || !file.type.startsWith('image/') || !window.createImageBitmap){
-    return file;
+function isSupportedImageFile(file){
+  return file instanceof Blob && file.size > 0;
+}
+
+async function isHeicImageFile(file){
+  if(/heic|heif/i.test(`${file.type || ''} ${file.name || ''}`)) return true;
+  try{
+    const header = String.fromCharCode(...new Uint8Array(await file.slice(0, 32).arrayBuffer())).toLowerCase();
+    return /ftyp(?:heic|heix|hevc|hevx)/.test(header) || (/ftypmif1/.test(header) && !/avif/.test(header));
+  }catch(_err){
+    return false;
+  }
+}
+
+async function prepareImage(file, maxSize = 1200, quality = getImageUploadQuality()){
+  if(!file || !isSupportedImageFile(file)) throw new Error('Choose a valid image file.');
+
+  let blob = file;
+  const isHeic = await isHeicImageFile(file);
+  if(isHeic){
+    try{
+      blob = await convertHeicToJpeg(file, quality);
+    }catch(_err){
+      throw new Error('Could not convert this HEIC photo. Save it as a JPG and try again.');
+    }
+    if(!(blob instanceof Blob)) throw new Error('Could not convert this HEIC photo.');
   }
 
-  const bitmap = await createImageBitmap(file);
-  const maxSide = 1600;
-  const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
-  const width = Math.max(1, Math.round(bitmap.width * scale));
-  const height = Math.max(1, Math.round(bitmap.height * scale));
+  let bitmap = null;
+  let image = null;
+  let width = 0;
+  let height = 0;
+  if(typeof window.createImageBitmap === 'function'){
+    try{
+      bitmap = await createImageBitmap(blob, { imageOrientation:'from-image' });
+      width = bitmap.width;
+      height = bitmap.height;
+    }catch(_err){}
+  }
+
+  if(!bitmap){
+    const objectUrl = URL.createObjectURL(blob);
+    try{
+      image = new Image();
+      image.src = objectUrl;
+      if(typeof image.decode === 'function'){
+        await image.decode();
+      }else{
+        await new Promise((resolve, reject)=>{
+          image.onload = resolve;
+          image.onerror = ()=> reject(new Error('Could not read this image. Try a different photo.'));
+        });
+      }
+      width = image.naturalWidth;
+      height = image.naturalHeight;
+    }catch(_err){
+      throw new Error('Could not read this image. Try a JPG, PNG, or WebP photo.');
+    }finally{
+      URL.revokeObjectURL(objectUrl);
+    }
+  }
+
+  if(!width || !height) throw new Error('Could not read this image. Try a different photo.');
+  const scale = Math.min(1, maxSize / Math.max(width, height));
   const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
+  canvas.width = Math.max(1, Math.round(width * scale));
+  canvas.height = Math.max(1, Math.round(height * scale));
   const ctx = canvas.getContext('2d');
-  if(!ctx) return file;
-  ctx.drawImage(bitmap, 0, 0, width, height);
-
-  const outputType = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
-  const quality = outputType === 'image/png' ? undefined : 0.82;
-  const blob = await new Promise((resolve, reject)=>{
-    canvas.toBlob(result => result ? resolve(result) : reject(new Error('Could not process selected image.')), outputType, quality);
-  });
-
-  if(blob.size >= file.size){
-    return file;
+  if(!ctx){
+    bitmap?.close?.();
+    throw new Error('Could not prepare the image in this browser.');
   }
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(bitmap || image, 0, 0, canvas.width, canvas.height);
+  bitmap?.close?.();
 
+  const jpegBlob = await new Promise((resolve, reject)=>{
+    canvas.toBlob(result => result ? resolve(result) : reject(new Error('Could not compress image.')), 'image/jpeg', quality);
+  });
   const baseName = file.name.replace(/\.[^.]+$/, '') || 'product-image';
-  const ext = outputType === 'image/png' ? 'png' : 'jpg';
-  return new File([blob], `${baseName}.${ext}`, { type: outputType });
+  return new File([jpegBlob], `${baseName}.jpg`, { type: 'image/jpeg' });
+}
+
+async function createImagePreviewUrl(file){
+  if(!isSupportedImageFile(file)) return '';
+
+  return new Promise((resolve, reject)=>{
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Could not read image file.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function uploadImageToStorage(file, bucketCandidates, folder = ''){
+  const prefix = folder ? `${folder.replace(/\/+$/, '')}/` : '';
+  const path = `${prefix}${Date.now()}-${Math.random().toString(36).slice(2,8)}.jpg`;
+  const uploadErrors = [];
+
+  for(const bucketName of bucketCandidates){
+    const { error } = await supabaseClient.storage.from(bucketName).upload(path, file, { cacheControl:'3600', contentType:'image/jpeg', upsert:false });
+    if(error){
+      uploadErrors.push(`${bucketName}: ${error.message || 'Upload failed.'}`);
+      continue;
+    }
+    const { data } = supabaseClient.storage.from(bucketName).getPublicUrl(path);
+    if(data?.publicUrl) return { file, publicUrl: data.publicUrl };
+    throw new Error('Image uploaded, but no public URL was returned.');
+  }
+  throw new Error(`Could not upload image to any configured Storage bucket (${uploadErrors.join(' | ')}).`);
 }
 
 function showBoot(show, text){
@@ -889,6 +1671,9 @@ function showDashboard(session){
   showBoot(false);
   updateProfile(session);
   applyRolePermissions();
+  if(!currentUserRole){
+    showToast('err', 'No recognized App Metadata role is assigned. Ask a Supabase admin to set app_metadata.role, then sign out and back in.');
+  }
   applySiteSettings();
   loadSiteSettings();
   loadProducts();
@@ -961,7 +1746,7 @@ function switchTab(tab){
   document.querySelectorAll('.tab-btn').forEach(b=> b.classList.toggle('active', b.dataset.tab === tab));
   document.querySelectorAll('.nav-btn[data-tab]').forEach(b=> b.classList.toggle('active', b.dataset.tab === tab));
   document.querySelectorAll('.tab-panel').forEach(p=> p.classList.toggle('active', p.id === 'tab-'+tab));
-  const labels = { products:'Products', offers:'Offers & Deals', leads:'Enquiries' };
+  const labels = { products:'Products', offers:'Advertisements', videos:'How-To Videos', leads:'Enquiries' };
   document.getElementById('crumbCurrent').textContent = labels[tab] || 'Products';
 }
 
@@ -999,31 +1784,25 @@ document.getElementById('pName').addEventListener('input', (e)=>{
 });
 document.getElementById('pSlug').addEventListener('input', (e)=>{ e.target.dataset.touched = '1'; });
 
-document.getElementById('pPhoto').addEventListener('change', (e)=>{
+document.getElementById('pPhoto').addEventListener('change', async (e)=>{
   const file = e.target.files[0];
   if(!file) return;
-  if(!/^image\/(jpeg|jpg|png|webp)$/i.test(file.type)){
-    e.target.value = '';
-    editingPhotoFile = null;
-    setUploadStatus(null);
-    showToast('err','Use JPG, PNG, or WebP images only.');
-    return;
-  }
-  if(file.size > 10 * 1024 * 1024){
-    e.target.value = '';
-    editingPhotoFile = null;
-    setUploadStatus(null);
-    showToast('err','Image is too large. Use an image under 10MB.');
-    return;
-  }
-  editingPhotoFile = file;
-  setUploadStatus('loading', `Selected ${file.name}`);
-  const reader = new FileReader();
-  reader.onload = ()=>{
-    document.getElementById('photoPreview').innerHTML = `<img src="${reader.result}" alt="preview">`;
+
+  try{
+    setUploadStatus('loading', 'Preparing image...');
+    const preparedFile = await prepareImage(file);
+    editingPhotoFile = preparedFile;
+    setUploadStatus('loading', `Selected ${preparedFile.name}`);
+    const previewUrl = await createImagePreviewUrl(preparedFile);
+    if(!previewUrl) throw new Error('Could not create an image preview.');
+    document.getElementById('photoPreview').innerHTML = `<img src="${previewUrl}" alt="preview">`;
     setUploadStatus('done', 'Image ready for upload.');
-  };
-  reader.readAsDataURL(file);
+  }catch(error){
+    e.target.value = '';
+    editingPhotoFile = null;
+    setUploadStatus(null);
+    showToast('err', error.message || 'Could not prepare this image.');
+  }
 });
 
 function bindPopularCategoryUpload(inputId, previewId, textId){
@@ -1032,27 +1811,32 @@ function bindPopularCategoryUpload(inputId, previewId, textId){
   const textEl = document.getElementById(textId);
   if(!inputEl || !previewEl || !textEl) return;
 
-  inputEl.addEventListener('change', (e)=>{
+  inputEl.addEventListener('change', async (e)=>{
     const file = e.target.files?.[0];
     if(!file) return;
-    if(!/^image\/(jpeg|jpg|png|webp)$/i.test(file.type)){
+
+    if(!BACKEND_CONFIGURED || !supabaseClient || !isAllowed('edit_product')){
       e.target.value = '';
-      showToast('err', 'Use JPG, PNG, or WebP images only.');
+      showToast('err', 'You need an active admin connection to upload this image.');
       return;
     }
-    if(file.size > 10 * 1024 * 1024){
-      e.target.value = '';
-      showToast('err', 'Image is too large. Use an image under 10MB.');
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = ()=>{
-      previewEl.innerHTML = `<img src="${reader.result}" alt="preview">`;
-      textEl.value = reader.result;
+
+    inputEl.disabled = true;
+    try{
+      const preparedFile = await prepareImage(file);
+      const { file: uploadedFile, publicUrl } = await uploadImageToStorage(preparedFile, ['product-photos', 'product-photo'], 'popular-categories');
+      const previewUrl = await createImagePreviewUrl(uploadedFile);
+      previewEl.innerHTML = `<img src="${previewUrl}" alt="preview">`;
+      textEl.value = publicUrl;
       const select = document.getElementById(`${textId.replace('Image','')}ImageSelect`);
       if(select) select.value = '';
-    };
-    reader.readAsDataURL(file);
+      showToast('ok', 'Image optimized and uploaded. Save the card to publish it.');
+    }catch(error){
+      showToast('err', error.message || 'Could not upload category image.');
+    }finally{
+      inputEl.disabled = false;
+      inputEl.value = '';
+    }
   });
 
   textEl.addEventListener('input', ()=>{
@@ -1210,31 +1994,25 @@ function refreshPopularCategoryImageOptions(){
 });
 bindPopularCategoryActionButtons();
 
-document.getElementById('oPhoto').addEventListener('change', (e)=>{
+document.getElementById('oPhoto').addEventListener('change', async (e)=>{
   const file = e.target.files[0];
   if(!file) return;
-  if(!/^image\/(jpeg|jpg|png|webp)$/i.test(file.type)){
-    e.target.value = '';
-    editingOfferPhotoFile = null;
-    setOfferUploadStatus(null);
-    showToast('err','Use JPG, PNG, or WebP images only.');
-    return;
-  }
-  if(file.size > 10 * 1024 * 1024){
-    e.target.value = '';
-    editingOfferPhotoFile = null;
-    setOfferUploadStatus(null);
-    showToast('err','Image is too large. Use an image under 10MB.');
-    return;
-  }
-  editingOfferPhotoFile = file;
-  setOfferUploadStatus('loading', `Selected ${file.name}`);
-  const reader = new FileReader();
-  reader.onload = ()=>{
-    document.getElementById('offerPhotoPreview').innerHTML = `<img src="${reader.result}" alt="preview">`;
+
+  try{
+    setOfferUploadStatus('loading', 'Preparing image...');
+    const preparedFile = await prepareImage(file);
+    editingOfferPhotoFile = preparedFile;
+    setOfferUploadStatus('loading', `Selected ${preparedFile.name}`);
+    const previewUrl = await createImagePreviewUrl(preparedFile);
+    if(!previewUrl) throw new Error('Could not create an image preview.');
+    document.getElementById('offerPhotoPreview').innerHTML = `<img src="${previewUrl}" alt="preview">`;
     setOfferUploadStatus('done', 'Image ready for upload.');
-  };
-  reader.readAsDataURL(file);
+  }catch(error){
+    e.target.value = '';
+    editingOfferPhotoFile = null;
+    setOfferUploadStatus(null);
+    showToast('err', error.message || 'Could not prepare this image.');
+  }
 });
 
 function validateProductForm(){
@@ -1264,6 +2042,14 @@ function validateProductForm(){
   return ok;
 }
 
+function findProductWithSlug(slug, excludeId = ''){
+  const normalizedSlug = slug.trim().toLowerCase();
+  return allProducts.find(product =>
+    String(product.slug || '').trim().toLowerCase() === normalizedSlug &&
+    String(product.id) !== String(excludeId)
+  );
+}
+
 /* ---------- products ---------- */
 async function loadProducts(){
   const tbody = document.getElementById('prodTableBody');
@@ -1285,6 +2071,7 @@ async function loadProducts(){
   state.products.page = 1;
   renderProducts();
   renderTopProductPicker();
+  renderHomepageDealProductPickers();
   refreshPopularCategoryImageOptions();
   updateAnalytics();
 }
@@ -1293,6 +2080,9 @@ function renderTopProductPicker(){
   const picker = document.getElementById('topProductPicker');
   const count = document.getElementById('topProductCount');
   if(!picker || !count) return;
+
+  const addButton = document.getElementById('addTopProductBtn');
+  if(addButton) addButton.disabled = !isAllowed('edit_product');
 
   const selected = allProducts.filter(p=>p.is_top_product).length;
   count.textContent = `${selected} selected`;
@@ -1306,18 +2096,29 @@ function renderTopProductPicker(){
     const products = allProducts.filter(p=>(p.category || 'Uncategorised') === category);
     return `<div class="top-product-group">
       <h5>${escapeHtml(category)}</h5>
-      ${products.map(p=>`<label class="top-product-option">
-        <input type="checkbox" data-top-product="${escapeAttr(p.id)}" ${p.is_top_product ? 'checked' : ''} ${isAllowed('edit_product') ? '' : 'disabled'}>
+      ${products.map(p=>`<div class="top-product-option">
+        <input type="checkbox" data-top-product="${escapeAttr(p.id)}" aria-label="Show ${escapeAttr(p.name || 'product')} in Top Products" ${p.is_top_product ? 'checked' : ''} ${isAllowed('edit_product') ? '' : 'disabled'}>
         <span class="top-product-option-body">
-          <span class="top-product-image-wrap"><img src="${escapeAttr(safeImageUrl(resolveProductImage(p, p.image_url)))}" alt="" data-top-image-preview="${escapeAttr(p.id)}" onerror="this.style.display='none'"></span>
+          <span class="top-product-image-wrap"><img src="${escapeAttr(safeImageUrl(resolveProductImage(p, p.image_url)))}" alt="" data-top-image-preview="${escapeAttr(p.id)}"></span>
           <span>${escapeHtml(p.name || 'Unnamed product')} <small>${escapeHtml(p.brand_display || '')}</small></span>
           <span class="top-product-image-action">
-            <input type="file" accept="image/jpeg,image/png,image/webp" data-top-image="${escapeAttr(p.id)}" ${isAllowed('edit_product') ? '' : 'disabled'}>
+            <input type="file" accept="image/*" data-top-image="${escapeAttr(p.id)}" ${isAllowed('edit_product') ? '' : 'disabled'}>
+          </span>
+          <span class="top-product-manage-actions">
+            ${isAllowed('edit_product') ? `<button type="button" data-top-edit="${escapeAttr(p.id)}" title="Edit product" aria-label="Edit ${escapeAttr(p.name || 'product')}"><i class="fa-solid fa-pen"></i></button>` : ''}
+            ${isAllowed('delete_product') ? `<button type="button" data-top-delete="${escapeAttr(p.id)}" title="Delete product" aria-label="Delete ${escapeAttr(p.name || 'product')}"><i class="fa-solid fa-trash"></i></button>` : ''}
           </span>
         </span>
-      </label>`).join('')}
+      </div>`).join('')}
     </div>`;
   }).join('');
+
+  picker.querySelectorAll('[data-top-image-preview]').forEach(image=>{
+    image.addEventListener('error', ()=>{
+      image.onerror = null;
+      image.src = IMAGE_FALLBACK_DATA_URL;
+    }, { once:true });
+  });
 
   picker.querySelectorAll('[data-top-product]').forEach(input=>{
     input.addEventListener('change', ()=> setTopProduct(input.dataset.topProduct, input.checked, input));
@@ -1325,32 +2126,137 @@ function renderTopProductPicker(){
   picker.querySelectorAll('[data-top-image]').forEach(input=>{
     input.addEventListener('change', ()=> uploadTopProductImage(input.dataset.topImage, input));
   });
+  picker.querySelectorAll('[data-top-edit]').forEach(button=>{
+    button.addEventListener('click', ()=> startEdit(button.dataset.topEdit));
+  });
+  picker.querySelectorAll('[data-top-delete]').forEach(button=>{
+    button.addEventListener('click', ()=> deleteProduct(button.dataset.topDelete));
+  });
 }
+
+function renderHomepageDealProductPickers(){
+  const saveButton = document.getElementById('saveHomepageDealProductsBtn');
+  if(saveButton) saveButton.disabled = !isAllowed('edit_product');
+
+  HOMEPAGE_DEAL_SECTIONS.forEach(section=>{
+    const picker = document.getElementById(section.pickerId);
+    if(!picker) return;
+    if(!allProducts.length){
+      picker.innerHTML = '<p class="muted">Add or import products first, then select them here.</p>';
+      return;
+    }
+
+    const selectedIds = new Set(homepageDealProducts[section.key] || []);
+    const categories = [...new Set(allProducts.map(product=>product.category || 'Uncategorised'))].sort();
+    picker.innerHTML = categories.map(category=>{
+      const products = allProducts.filter(product=>(product.category || 'Uncategorised') === category);
+      return `<div class="top-product-group">
+        <h5>${escapeHtml(category)}</h5>
+        ${products.map(product=>{
+          const id = String(product.id || '');
+          const imageUrl = safeImageUrl(resolveProductImage(product, product.image_url));
+          const searchText = `${product.name || ''} ${product.brand_display || ''} ${category}`.toLowerCase();
+          return `<label class="top-product-option" data-product-search="${escapeAttr(searchText)}">
+            <input type="checkbox" data-homepage-deal-product="${escapeAttr(section.key)}" value="${escapeAttr(id)}" aria-label="Add ${escapeAttr(product.name || 'product')} to ${escapeAttr(section.title)}" ${selectedIds.has(id) ? 'checked' : ''} ${isAllowed('edit_product') ? '' : 'disabled'}>
+            <span class="top-product-option-body">
+              <span class="top-product-image-wrap">${imageUrl ? `<img src="${escapeAttr(imageUrl)}" alt="" loading="lazy">` : ''}</span>
+              <span>${escapeHtml(product.name || 'Unnamed product')} <small>${escapeHtml(product.brand_display || '')}</small></span>
+            </span>
+          </label>`;
+        }).join('')}
+      </div>`;
+    }).join('');
+
+    picker.querySelectorAll('.top-product-image-wrap img').forEach(image=>{
+      image.addEventListener('error', ()=>{
+        image.onerror = null;
+        image.src = IMAGE_FALLBACK_DATA_URL;
+      }, { once:true });
+    });
+
+    const searchInput = document.querySelector(`[data-homepage-deal-search="${section.key}"]`);
+    if(searchInput){
+      const filterProducts = ()=>{
+        const query = searchInput.value.trim().toLowerCase();
+        picker.querySelectorAll('[data-product-search]').forEach(product=>{
+          product.hidden = !product.dataset.productSearch.includes(query);
+        });
+        picker.querySelectorAll('.top-product-group').forEach(group=>{
+          group.hidden = ![...group.querySelectorAll('[data-product-search]')].some(product=>!product.hidden);
+        });
+      };
+      searchInput.oninput = filterProducts;
+      filterProducts();
+    }
+  });
+}
+
+document.getElementById('saveHomepageDealProductsBtn')?.addEventListener('click', async (event)=>{
+  const button = event.currentTarget;
+  const messageId = 'homepageDealProductsMsg';
+  if(!isAllowed('edit_product')){
+    setMessage(messageId, 'err', 'Your account does not have permission to edit featured sections.');
+    return;
+  }
+  if(!supabaseClient || !BACKEND_CONFIGURED){
+    setMessage(messageId, 'err', 'Backend is not configured.');
+    return;
+  }
+
+  const selectedProducts = Object.fromEntries(HOMEPAGE_DEAL_SECTIONS.map(section=>[
+    section.key,
+    [...document.querySelectorAll(`[data-homepage-deal-product="${section.key}"]:checked`)]
+      .map(input=>input.value)
+  ]));
+  button.disabled = true;
+  button.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Saving...';
+  try{
+    const existing = await supabaseClient
+      .from('site_settings')
+      .select('settings')
+      .eq('id', 'storefront')
+      .maybeSingle();
+    if(existing.error) throw existing.error;
+
+    const currentSettings = existing.data?.settings || {};
+    const mergedSettings = {
+      ...currentSettings,
+      homepageDealProducts: selectedProducts
+    };
+    const { error } = await supabaseClient.from('site_settings').upsert({
+      id:'storefront',
+      settings:mergedSettings,
+      updated_at:new Date().toISOString()
+    }, { onConflict:'id' });
+    if(error) throw error;
+
+    homepageDealProducts = selectedProducts;
+    setMessage(messageId, 'ok', 'Featured sections updated. Refresh the storefront to see your changes.');
+    logAdminActionSafe('update_homepage_deal_sections', 'site_settings', 'storefront', selectedProducts);
+  }catch(error){
+    const message = /row-level security|rls|permission/i.test(error.message || '')
+      ? 'Supabase blocked this update. Confirm your account has permission to edit site settings.'
+      : `Could not update featured sections: ${error.message || 'Unknown error.'}`;
+    setMessage(messageId, 'err', message);
+  }finally{
+    button.disabled = !isAllowed('edit_product');
+    button.innerHTML = '<i class="fa-solid fa-check"></i> Update Featured Deal Sections';
+  }
+});
 
 async function uploadTopProductImage(id, input){
   const file = input.files?.[0];
   if(!file) return;
-  if(!/^image\/(jpeg|jpg|png|webp)$/i.test(file.type) || file.size > 10 * 1024 * 1024){
+  if(!BACKEND_CONFIGURED || !supabaseClient || !isAllowed('edit_product')){
     input.value = '';
-    showToast('err','Use a JPG, PNG, or WebP image under 10MB.');
+    showToast('err', 'You need an active admin connection and edit permission to upload this image.');
     return;
   }
-  if(!BACKEND_CONFIGURED || !supabaseClient || !isAllowed('edit_product')) return;
 
   input.disabled = true;
   try{
-    const optimizedFile = await optimizeImageFile(file);
-    const ext = optimizedFile.name.split('.').pop();
-    const path = `${Date.now()}-${Math.random().toString(36).slice(2,8)}.${ext}`;
-    let imageUrl = '';
-    for(const bucketName of ['product-photos', 'product-photo']){
-      const { error } = await supabaseClient.storage.from(bucketName).upload(path, optimizedFile, {cacheControl:'3600', upsert:false});
-      if(!error){
-        imageUrl = supabaseClient.storage.from(bucketName).getPublicUrl(path).data.publicUrl;
-        break;
-      }
-    }
-    if(!imageUrl) throw new Error('Could not upload image to the configured Storage bucket.');
+    const preparedFile = await prepareImage(file);
+    const { publicUrl: imageUrl } = await uploadImageToStorage(preparedFile, ['product-photos', 'product-photo']);
 
     const { error } = await supabaseClient.from('products').update({image_url: imageUrl}).eq('id', id);
     if(error) throw error;
@@ -1449,7 +2355,7 @@ function renderProducts(){
     const priceNum = parsePrice(p.price);
     return `
     <tr>
-      <td><img class="row-thumb" src="${escapeAttr(imageUrl)}" alt="${escapeAttr(p.name || '')}" onerror="this.style.visibility='hidden'"></td>
+      <td><img class="row-thumb" src="${escapeAttr(imageUrl)}" alt="${escapeAttr(p.name || '')}" loading="lazy" decoding="async" onerror="this.style.visibility='hidden'"></td>
       <td><b>${safeName}</b><br><span class="muted" style="font-size:.74rem;">${safeBrand}</span></td>
       <td>${safeCategory}</td>
       <td>${priceNum > 0 ? 'KES ' + priceNum.toLocaleString() : '<span class="muted">Ask price</span>'}</td>
@@ -1504,6 +2410,18 @@ function startEdit(id){
   window.scrollTo({top:0, behavior:'smooth'});
 }
 
+function startAddTopProduct(){
+  if(!isAllowed('edit_product')){
+    showToast('err', 'You do not have permission to add products.');
+    return;
+  }
+  resetForm();
+  document.getElementById('pTopProduct').checked = true;
+  document.getElementById('formTitle').textContent = 'Add Top Product';
+  document.getElementById('productForm').scrollIntoView({ behavior:'smooth', block:'start' });
+  document.getElementById('pName').focus({ preventScroll:true });
+}
+
 function resetForm(){
   document.getElementById('productForm').reset();
   document.getElementById('pId').value = '';
@@ -1522,6 +2440,7 @@ function resetForm(){
 }
 
 document.getElementById('cancelEditBtn').addEventListener('click', resetForm);
+document.getElementById('addTopProductBtn').addEventListener('click', startAddTopProduct);
 
 async function deleteProduct(id){
   if(!isAllowed('delete_product')) return;
@@ -1550,12 +2469,22 @@ document.getElementById('productForm').addEventListener('submit', async (e)=>{
     return;
   }
 
+  const productId = document.getElementById('pId').value;
+  const slug = document.getElementById('pSlug').value.trim();
+  if(findProductWithSlug(slug, productId)){
+    const message = `The slug "${slug}" is already used by another product. Choose a unique slug or edit the existing product.`;
+    setRequiredError('pSlug', true, message);
+    setMessage('formMsg', 'err', message);
+    return;
+  }
+
   const saveBtn = document.getElementById('saveBtn');
   saveBtn.disabled = true;
   saveBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Saving...';
+  let saveStage = 'product database write';
 
   try{
-    const id = document.getElementById('pId').value;
+    const id = productId;
     const category = document.getElementById('pCategory').value === '__other__'
       ? document.getElementById('pCategoryOther').value.trim()
       : document.getElementById('pCategory').value;
@@ -1565,25 +2494,13 @@ document.getElementById('productForm').addEventListener('submit', async (e)=>{
     if(existing) imageUrl = existing.image_url;
 
     if(editingPhotoFile){
-      setUploadStatus('loading', 'Optimizing image...');
-      const optimizedFile = await optimizeImageFile(editingPhotoFile);
-      setUploadStatus('loading', 'Uploading image...');
-      const ext = optimizedFile.name.split('.').pop();
-      const path = `${Date.now()}-${Math.random().toString(36).slice(2,8)}.${ext}`;
-      const bucketCandidates = ['product-photos', 'product-photo'];
-      let uploaded = false;
-      for(const bucketName of bucketCandidates){
-        const { error: upErr } = await supabaseClient.storage.from(bucketName).upload(path, optimizedFile, { cacheControl:'3600', upsert:false });
-        if(!upErr){
-          const { data: pub } = supabaseClient.storage.from(bucketName).getPublicUrl(path);
-          imageUrl = pub.publicUrl;
-          uploaded = true;
-          break;
-        }
-      }
-      if(!uploaded) throw new Error('Could not upload image to the configured Storage bucket.');
+      saveStage = 'photo upload';
+      setUploadStatus('loading', 'Optimizing and uploading image...');
+      const uploadedImage = await uploadImageToStorage(editingPhotoFile, ['product-photos', 'product-photo']);
+      imageUrl = uploadedImage.publicUrl;
       setUploadStatus('done', 'Image uploaded successfully.');
     }
+    saveStage = 'product database write';
 
     const payload = {
       name: document.getElementById('pName').value.trim(),
@@ -1631,10 +2548,22 @@ document.getElementById('productForm').addEventListener('submit', async (e)=>{
     const raw = err?.message || 'Something went wrong.';
     let friendly = raw;
 
-    if(/bucket|not found|does not exist/i.test(raw)){
-      friendly = 'Upload bucket issue: create a public Storage bucket named "product-photos" in Supabase.';
+    const duplicateSlug = err?.code === '23505' &&
+      /products_slug_key|slug/i.test(`${err?.constraint || ''} ${raw} ${err?.details || ''}`);
+    if(duplicateSlug){
+      const message = `The slug "${slug}" is already used by another product. Choose a unique slug or edit the existing product.`;
+      setRequiredError('pSlug', true, message);
+      friendly = message;
     }else if(/row-level security|permission|not allowed|violates/i.test(raw)){
-      friendly = 'Permission blocked by Supabase policy. Allow this signed-in role to upload to product-photos and insert/update products.';
+      const diagnostic = [
+        `Signed-in role: ${currentUserRole || 'unassigned'}.`,
+        `Supabase error: ${raw}`,
+        err?.code ? `Code: ${err.code}.` : '',
+        err?.hint ? `Hint: ${err.hint}` : ''
+      ].filter(Boolean).join(' ');
+      friendly = `${getProductPermissionGuidance(saveStage)} ${diagnostic}`;
+    }else if(saveStage === 'photo upload'){
+      friendly = `${raw} Check that the product-photos bucket exists and its Storage upload policy is installed.`;
     }
 
     setMessage('formMsg','err', friendly);
@@ -1740,7 +2669,7 @@ function renderOffers(){
   const tbody = document.getElementById('offersTableBody');
   const total = list.length;
 
-  document.getElementById('offersCount').textContent = `${total} offer${total===1?'':'s'}`;
+  document.getElementById('offersCount').textContent = `${total} advertisement${total===1?'':'s'}`;
   document.getElementById('offersBadge').textContent = total;
 
   if(!list.length){
@@ -1755,7 +2684,7 @@ function renderOffers(){
     const safeImage = safeImageUrl(o.image_url);
     return `
       <tr>
-        <td><img class="row-thumb" src="${escapeAttr(safeImage)}" alt="${escapeAttr(o.title || '')}" onerror="this.style.visibility='hidden'"></td>
+        <td><img class="row-thumb" src="${escapeAttr(safeImage)}" alt="${escapeAttr(o.title || '')}" loading="lazy" decoding="async" onerror="this.style.visibility='hidden'"></td>
         <td><b>${safeTitle}</b></td>
         <td>${priceText ? `KES ${escapeHtml(priceText)} +VAT` : '<span class="muted">Ask price</span>'}</td>
         <td>${o.is_active ? '<span class="badge badge-ok">Active</span>' : '<span class="badge badge-warn">Inactive</span>'}</td>
@@ -1776,7 +2705,7 @@ function startOfferEdit(id){
   const offer = allOffers.find(x=>x.id===id);
   if(!offer) return;
 
-  document.getElementById('offerFormTitle').textContent = 'Edit Offer / Deal';
+  document.getElementById('offerFormTitle').textContent = 'Edit Advertisement';
   document.getElementById('oId').value = offer.id;
   document.getElementById('oTitle').value = offer.title || '';
   document.getElementById('oPriceText').value = normalizeOfferPriceText(offer);
@@ -1787,6 +2716,7 @@ function startOfferEdit(id){
   const safeOfferPreviewUrl = safeImageUrl(offer.image_url);
   document.getElementById('offerPhotoPreview').innerHTML = safeOfferPreviewUrl ? `<img src="${escapeAttr(safeOfferPreviewUrl)}" alt="current">` : '<i class="fa-solid fa-image"></i>';
   document.getElementById('cancelOfferEditBtn').classList.remove('hidden');
+  document.getElementById('deleteOfferBtn').classList.toggle('hidden', !isAllowed('delete_offer'));
   editingOfferPhotoFile = null;
   document.getElementById('oPhoto').value = '';
   setOfferUploadStatus(null);
@@ -1798,9 +2728,10 @@ function startOfferEdit(id){
 function resetOfferForm(){
   document.getElementById('offerForm').reset();
   document.getElementById('oId').value = '';
-  document.getElementById('offerFormTitle').textContent = 'Add Offer / Deal';
+  document.getElementById('offerFormTitle').textContent = 'Create Advertisement';
   document.getElementById('offerPhotoPreview').innerHTML = '<i class="fa-solid fa-image"></i>';
   document.getElementById('cancelOfferEditBtn').classList.add('hidden');
+  document.getElementById('deleteOfferBtn').classList.add('hidden');
   document.getElementById('oPhoto').value = '';
   document.getElementById('oSortOrder').value = '0';
   document.getElementById('oIsActive').checked = true;
@@ -1811,10 +2742,15 @@ function resetOfferForm(){
 }
 
 document.getElementById('cancelOfferEditBtn').addEventListener('click', resetOfferForm);
+document.getElementById('deleteOfferBtn').addEventListener('click', async ()=>{
+  const id = document.getElementById('oId').value;
+  if(!id) return;
+  await deleteOffer(id);
+});
 
 async function deleteOffer(id){
   if(!isAllowed('delete_offer')) return;
-  const ok = await confirmAction('Delete offer', 'This action cannot be undone. Delete this offer?');
+  const ok = await confirmAction('Delete advertisement', 'This action cannot be undone. Delete this advertisement?');
   if(!ok) return;
 
   const { error } = await supabaseClient.from('offers').delete().eq('id', id);
@@ -1822,7 +2758,7 @@ async function deleteOffer(id){
     showToast('err', 'Could not delete offer: ' + error.message);
     return;
   }
-  showToast('ok', 'Offer deleted.');
+  showToast('ok', 'Advertisement deleted.');
   logAdminActionSafe('delete_offer', 'offers', id, { source: 'admin_ui' });
   loadOffers();
 }
@@ -1836,7 +2772,7 @@ document.getElementById('offerForm').addEventListener('submit', async (e)=>{
   if(!title) return;
 
   if(!isAllowed('edit_offer')){
-    showToast('err', 'You do not have permission to save offers.');
+    showToast('err', 'You do not have permission to save advertisements.');
     return;
   }
 
@@ -1850,23 +2786,9 @@ document.getElementById('offerForm').addEventListener('submit', async (e)=>{
     let imageUrl = current?.image_url || '';
 
     if(editingOfferPhotoFile){
-      setOfferUploadStatus('loading', 'Optimizing image...');
-      const optimizedFile = await optimizeImageFile(editingOfferPhotoFile);
-      setOfferUploadStatus('loading', 'Uploading image...');
-      const ext = (optimizedFile.name.split('.').pop() || 'jpg').toLowerCase();
-      const path = `offers/${Date.now()}-${Math.random().toString(36).slice(2,8)}.${ext}`;
-      const bucketCandidates = ['offer-photos', 'offers', 'product-photos', 'product-photo'];
-      let uploaded = false;
-      for(const bucketName of bucketCandidates){
-        const { error: upErr } = await supabaseClient.storage.from(bucketName).upload(path, optimizedFile, { cacheControl:'3600', upsert:false });
-        if(!upErr){
-          const { data: pub } = supabaseClient.storage.from(bucketName).getPublicUrl(path);
-          imageUrl = pub.publicUrl;
-          uploaded = true;
-          break;
-        }
-      }
-      if(!uploaded) throw new Error('Could not upload image to an offer storage bucket.');
+      setOfferUploadStatus('loading', 'Optimizing and uploading image...');
+      const uploadedImage = await uploadImageToStorage(editingOfferPhotoFile, ['offer-photos', 'offers', 'product-photos', 'product-photo'], 'offers');
+      imageUrl = uploadedImage.publicUrl;
       setOfferUploadStatus('done', 'Image uploaded successfully.');
     }
 
@@ -1886,7 +2808,7 @@ document.getElementById('offerForm').addEventListener('submit', async (e)=>{
     if(id){
       const { error } = await supabaseClient.from('offers').update(payload).eq('id', id);
       if(error) throw error;
-      showToast('ok', 'Offer updated.');
+      showToast('ok', 'Advertisement updated.');
       logAdminActionSafe('update_offer', 'offers', id, {
         source: 'admin_ui',
         title: payload.title,
@@ -1896,7 +2818,7 @@ document.getElementById('offerForm').addEventListener('submit', async (e)=>{
     }else{
       const { data, error } = await supabaseClient.from('offers').insert(payload).select('id').single();
       if(error) throw error;
-      showToast('ok', 'Offer created.');
+      showToast('ok', 'Advertisement created.');
       logAdminActionSafe('create_offer', 'offers', data?.id || null, {
         source: 'admin_ui',
         title: payload.title,
@@ -1909,8 +2831,8 @@ document.getElementById('offerForm').addEventListener('submit', async (e)=>{
     resetOfferForm();
     loadOffers();
   }catch(err){
-    const raw = err?.message || 'Something went wrong while saving offer.';
-    let friendly = raw;
+    const raw = err?.message || 'Something went wrong while saving advertisement.';
+    let friendly = normalizeImageDecodeMessage(raw);
     if(/relation|table|offers/i.test(raw)){
       friendly = 'Offers table is missing or not accessible. Create a Supabase table named "offers" and allow read/write for your role.';
     }else if(/row-level security|permission|not allowed|violates/i.test(raw)){
@@ -1923,7 +2845,7 @@ document.getElementById('offerForm').addEventListener('submit', async (e)=>{
     setOfferUploadStatus(null);
   }finally{
     saveBtn.disabled = false;
-    saveBtn.innerHTML = '<i class="fa-solid fa-check"></i> Save Offer';
+    saveBtn.innerHTML = '<i class="fa-solid fa-check"></i> Save Advertisement';
   }
 });
 
@@ -2118,4 +3040,5 @@ async function initAdminApp(){
   checkSession();
 }
 
+initImageUploadQualityControl();
 initAdminApp();

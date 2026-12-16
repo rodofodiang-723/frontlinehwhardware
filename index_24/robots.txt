@@ -2,4 +2,4 @@ User-agent: *
 Allow: /
 Disallow: /admin2/
 
-Sitemap: https://frontlinehardware.netlify.app/sitemap.xml
+Sitemap: https://frontlinehwhardware.netlify.app/sitemap.xml

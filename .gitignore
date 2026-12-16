@@ -1,5 +1,6 @@
 # Local Netlify folder
 .netlify
+netlify-output/
 
 # Local browser and Lighthouse cache data
 lighthouse-chrome-profile/

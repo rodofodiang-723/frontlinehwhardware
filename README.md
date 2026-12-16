@@ -27,13 +27,14 @@ The project also includes a `package.json` with the frontend dependency manifest
 
 ## Deployment
 
-The included `netlify.toml` configures Netlify to publish `index_24/`:
+The included `netlify.toml` builds a deployment directory containing the storefront at the site root and the staff admin login at `/admin2/admin_2.html`. The build copies only the admin HTML, CSS, JavaScript, and publishable Supabase config; database migration scripts are not published.
 
 ```text
-Publish directory: index_24
+Build command: node scripts/build-netlify.js
+Publish directory: netlify-output
 ```
 
-The configuration also adds browser security headers and disables indexing and caching for the `/admin2/` area.
+The configuration also adds browser security headers and disables indexing and caching for the `/admin2/` area. Admin data access remains protected by Supabase authentication and row-level security.
 
 ## Supabase Setup
 

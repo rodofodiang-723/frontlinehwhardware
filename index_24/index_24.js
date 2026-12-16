@@ -19,7 +19,52 @@ const categories = [
  "Cordless Tools","Air Pressure Tools & Compressors","Cleaning Tools",
  "Measuring & Detection Tools","Welding Equipment","Ladders","Bathroom Accessories",
  "Kitchen Accessories","Cabinet Fittings","Door Locks & Security","Curtain Fittings",
- "Safety Gear","Fasteners","Water Systems"
+ "Safety Gear","Fasteners","Water Systems","Castors & Wheels","Shop Display & Shelving"
+];
+
+const mobileMenuGroups = [
+  {
+    name: "Interior Products",
+    items: [
+      ["Flooring & Tiles", "Building Materials"],
+      ["Laminates & Interior Decor", "Cabinet Fittings"],
+      ["Kitchen Accessories", "Kitchen Accessories"],
+      ["Bathroom Accessories", "Bathroom Accessories"],
+      ["Curtains & Fittings", "Curtain Fittings"],
+      ["Cabinetry & Fittings", "Cabinet Fittings"],
+      ["Doors Accessories & Security", "Door Locks & Security"],
+      ["Castors & Wheels", "Castors & Wheels"],
+      ["Shop Display & Shelving", "Shop Display & Shelving"],
+      ["Paint & Interior Finishes", "Paint Supplies"],
+      ["Ceiling Works & Accessories", "Building Materials"]
+    ]
+  },
+  {
+    name: "Exterior Products",
+    items: [
+      ["Roofing Materials", "Building Materials"],
+      ["Outdoor & Landscaping", "Building Materials"],
+      ["Water Tanks", "Water Systems"],
+      ["Plumbing & Drainage", "Plumbing Supplies"],
+      ["Exterior Paints", "Paint Supplies"],
+      ["Fencing Materials", "Building Materials"],
+      ["Safety Equipment", "Safety Gear"],
+      ["Construction Materials", "Building Materials"]
+    ]
+  },
+  {
+    name: "Tools & Machinery",
+    items: [
+      ["Hand Tools", "Hand Tools"],
+      ["Power Tools", "Power Tools"],
+      ["Cordless Tools", "Cordless Tools"],
+      ["Welding Equipment", "Welding Equipment"],
+      ["Air Compressors", "Air Pressure Tools & Compressors"],
+      ["Measuring Tools", "Measuring & Detection Tools"],
+      ["Ladders", "Ladders"],
+      ["Cleaning Tools", "Cleaning Tools"]
+    ]
+  }
 ];
 
 const brands = [
@@ -75,18 +120,6 @@ document.getElementById('shareSiteBtn')?.addEventListener('click', async ()=>{
   }
 });
 
-// Default Frequently Asked Questions (used when no external `site-config.json` or runtime data provides `window.faqs`)
-if(!Array.isArray(window.faqs)){
-  window.faqs = [
-    ['How long does delivery take?', 'Delivery within Nairobi typically takes 1–2 business days. For out-of-town deliveries please allow 3–5 business days depending on location.'],
-    ['Do you offer installation services?', 'Yes — we provide design, measurement and installation for fitted furniture and wardrobes. Contact us via WhatsApp to arrange a site visit and quote.'],
-    ['What payment methods do you accept?', 'We accept M-Pesa, bank transfers and card payments in-store. For bulk/site orders we can invoice qualified customers.'],
-    ['Can I request a bulk or trade discount?', 'Yes — use the Get a Trade Quote button or WhatsApp us with your requirements and quantities and we will prepare a tailored quote.'],
-    ['What is your returns policy?', 'Returns are accepted within 7 days for unopened items. Custom or made-to-order products are non-refundable — contact support to discuss any issues.'],
-    ['Do you provide warranty on tools?', 'Most branded tools include manufacturer warranty. Warranty terms vary by brand — contact us with the product model for details.']
-  ];
-}
-
 function slugifyCat(c){ return c.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/(^-+|-+$)/g,''); }
 function escapeHtml(v){
   return String(v ?? '')
@@ -102,6 +135,7 @@ function escapeAttr(v){
 function safeImageUrl(url){
   const raw = String(url || '').trim();
   if(!raw) return '';
+  if(/gallery-images\/New(?:%20|\s|\+)folder/i.test(raw)) return '';
   if(/^data:image\//i.test(raw)) return raw;
   try{
     const parsed = new URL(raw, window.location.href);
@@ -123,8 +157,211 @@ function safeLinkUrl(url){
     return '';
   }
 }
+function renderAdvertisementBanner(advertisement = {}){
+  const section = document.getElementById('advertisementBanner');
+  const link = document.getElementById('advertisementBannerLink');
+  const title = document.getElementById('advertisementBannerTitle');
+  const text = document.getElementById('advertisementBannerText');
+  const mediaWrap = document.getElementById('advertisementBannerMedia');
+  const cta = document.getElementById('advertisementBannerCta');
+  if(!section || !link || !mediaWrap || advertisement.enabled !== true) return;
+
+  const rawMediaUrl = String(advertisement.mediaUrl || '').trim();
+  const mediaType = advertisement.mediaType || (/\.(mp4|webm|mov)(?:$|\?)/i.test(rawMediaUrl) ? 'video' : 'image');
+  const mediaUrl = mediaType === 'video' ? safeLinkUrl(rawMediaUrl) : safeImageUrl(rawMediaUrl);
+  if(!mediaUrl) return;
+
+  title.textContent = String(advertisement.title || '').trim();
+  text.textContent = String(advertisement.text || '').trim();
+  title.hidden = !title.textContent;
+  text.hidden = !text.textContent;
+  mediaWrap.replaceChildren();
+  if(mediaType === 'video'){
+    const video = document.createElement('video');
+    video.src = mediaUrl;
+    video.controls = false;
+    video.muted = true;
+    video.playsInline = true;
+    video.loop = true;
+    video.preload = 'metadata';
+    video.setAttribute('aria-label', title.textContent || 'Promotional video');
+    mediaWrap.append(video);
+    const videoObserver = new IntersectionObserver((entries)=>{
+      entries.forEach(entry=>{
+        if(entry.isIntersecting){
+          video.play().catch(()=>{});
+        }else{
+          video.pause();
+        }
+      });
+    }, {threshold:0.5});
+    videoObserver.observe(video);
+  }else{
+    const image = document.createElement('img');
+    image.src = mediaUrl;
+    image.alt = title.textContent || 'Featured promotion';
+    image.loading = 'lazy';
+    mediaWrap.append(image);
+  }
+
+  const safeLink = safeLinkUrl(advertisement.link);
+  if(safeLink){
+    link.href = safeLink;
+    link.removeAttribute('aria-disabled');
+    cta.hidden = false;
+  }else{
+    link.removeAttribute('href');
+    link.setAttribute('aria-disabled', 'true');
+    cta.hidden = true;
+  }
+  section.hidden = false;
+}
+
+function getHowToVideoEmbedUrl(rawUrl){
+  const safeUrl = safeLinkUrl(rawUrl);
+  if(!safeUrl) return { type:'', url:'' };
+  try{
+    const url = new URL(safeUrl, window.location.href);
+    const host = url.hostname.toLowerCase().replace(/^www\./, '');
+    if(host === 'youtu.be'){
+      const id = url.pathname.split('/').filter(Boolean)[0];
+      return id ? { type:'iframe', url:`https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}` } : { type:'', url:'' };
+    }
+    if(host === 'youtube.com' || host === 'youtube-nocookie.com' || host === 'm.youtube.com' || host === 'music.youtube.com'){
+      let id = url.searchParams.get('v');
+      if(!id){
+        const parts = url.pathname.split('/').filter(Boolean);
+        if(parts[0] === 'embed' || parts[0] === 'shorts' || parts[0] === 'live') id = parts[1] || '';
+      }
+      return id ? { type:'iframe', url:`https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}` } : { type:'', url:'' };
+    }
+    if(host === 'vimeo.com' || host === 'player.vimeo.com'){
+      const id = url.pathname.split('/').filter(Boolean).find((part)=> /^\d+$/.test(part));
+      return id ? { type:'iframe', url:`https://player.vimeo.com/video/${encodeURIComponent(id)}` } : { type:'', url:'' };
+    }
+    if(/\.(mp4|webm)(?:$|\?)/i.test(url.href)){
+      return { type:'video', url:url.href };
+    }
+  }catch(_err){}
+  return { type:'', url:'' };
+}
+
+function renderHowToVideos(config = {}){
+  const section = document.getElementById('howToVideos');
+  if(!section) return;
+  const eyebrow = section.querySelector('.eyebrow');
+  const title = document.getElementById('howToVideosTitle');
+  const container = section.querySelector('.container');
+  if(!container) return;
+
+  const existingGrid = section.querySelector('.how-to-videos-grid');
+  const existingEmpty = section.querySelector('.how-to-videos-empty');
+  existingGrid?.remove();
+  existingEmpty?.remove();
+
+  if(config.enabled === false){
+    section.hidden = true;
+    return;
+  }
+  section.hidden = false;
+  if(eyebrow) eyebrow.textContent = String(config.eyebrow || 'Learn with Frontline');
+  if(title) title.textContent = String(config.title || 'How-To Videos');
+
+  const videos = (Array.isArray(config.videos) ? config.videos : [])
+    .filter((video)=> video && String(video.url || '').trim())
+    .slice(0, 6)
+    .map(video => ({ video, embed: getHowToVideoEmbedUrl(video.url) }))
+    .filter(item => item.embed.url);
+  if(!videos.length){
+    const empty = document.createElement('div');
+    empty.className = 'how-to-videos-empty';
+    empty.setAttribute('role', 'status');
+    const icon = document.createElement('i');
+    icon.className = 'fa-solid fa-circle-play';
+    icon.setAttribute('aria-hidden', 'true');
+    const text = document.createElement('p');
+    text.textContent = Array.isArray(config.videos) && config.videos.some(video => String(video?.url || '').trim())
+      ? 'This video link is currently unavailable.'
+      : 'How-to videos will appear here soon.';
+    empty.append(icon, text);
+    container.append(empty);
+    return;
+  }
+
+  const grid = document.createElement('div');
+  grid.className = 'how-to-videos-grid';
+  videos.forEach(({video, embed})=>{
+    const card = document.createElement('article');
+    card.className = 'how-to-video-card';
+    const media = document.createElement('div');
+    media.className = 'how-to-video-media';
+    if(embed.type === 'iframe'){
+      const iframe = document.createElement('iframe');
+      iframe.src = embed.url;
+      iframe.title = String(video.title || 'How-To video');
+      iframe.loading = 'lazy';
+      iframe.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
+      iframe.allowFullscreen = true;
+      media.append(iframe);
+    }else{
+      const player = document.createElement('video');
+      player.src = embed.url;
+      player.controls = true;
+      player.preload = 'metadata';
+      player.playsInline = true;
+      player.addEventListener('error', ()=>{
+        const unavailable = document.createElement('p');
+        unavailable.className = 'how-to-video-unavailable';
+        unavailable.textContent = 'This video is currently unavailable.';
+        media.replaceChildren(unavailable);
+      }, {once:true});
+      media.append(player);
+    }
+    card.append(media);
+    if(video.title || video.description){
+      const copy = document.createElement('div');
+      copy.className = 'how-to-video-copy';
+      if(video.title){
+        const heading = document.createElement('h3');
+        heading.textContent = video.title;
+        copy.append(heading);
+      }
+      if(video.description){
+        const description = document.createElement('p');
+        description.textContent = video.description;
+        copy.append(description);
+      }
+      card.append(copy);
+    }
+    grid.append(card);
+  });
+  if(grid.children.length) container.append(grid);
+}
+
+function renderFridayFest(config = {}){
+  const section = document.getElementById('deals1000');
+  if(!section) return;
+  const eyebrow = section.querySelector('.eyebrow');
+  const title = document.getElementById('deals1000Title');
+  if(eyebrow && config.eyebrow) eyebrow.textContent = String(config.eyebrow);
+  if(title && config.title) title.textContent = String(config.title);
+  const confetti = section.querySelector('.friday-confetti');
+  if(confetti) confetti.hidden = config.confettiEnabled === false;
+}
 function resolveProductImage(product, fallback){
-  return fallback || '';
+  const image = String(fallback || '').trim();
+  if(!image) return '';
+  const normalizedImage = image.replace(/^\.?\/?index_24\//i, '');
+  const url = new URL(normalizedImage, window.location.href);
+  if(url.origin === window.location.origin && window.location.pathname.startsWith('/index_24/')){
+    if(!url.pathname.startsWith('/index_24/')) url.pathname = `/index_24${url.pathname}`;
+    return url.href;
+  }
+  if(url.origin === window.location.origin && url.pathname.startsWith('/index_24/')){
+    url.pathname = url.pathname.slice('/index_24'.length);
+    return url.href;
+  }
+  return url.href;
 }
 function sanitizeText(value, maxLen=120){
   const clean = String(value || '').replace(/\s+/g, ' ').trim();
@@ -520,37 +757,92 @@ function renderLiveTopProducts(rows){
 
 function resolveLiveProductImage(product){
   const direct = safeImageUrl(product?.image_url);
-  if(direct) return direct;
+  const brokenLocalFallback = /\/gallery-images\/New(?:%20|\s)folder\//i.test(direct);
+  if(direct && !brokenLocalFallback) return direct;
   const slug = String(product?.slug || '').trim();
   const name = String(product?.name || '').trim().toLowerCase();
-  const fallback = products.find(item => item[7] === slug || String(item[3] || '').trim().toLowerCase() === name);
-  return safeImageUrl(fallback?.[9]) || '';
+  const fallback = products.find(item => {
+    const image = String(item[9] || '').trim();
+    const isBrokenFallback = /\/gallery-images\/New(?:%20|\s)folder\//i.test(image);
+    const matches = item[7] === slug || String(item[3] || '').trim().toLowerCase() === name;
+    return matches && image && !isBrokenFallback;
+  });
+  return safeImageUrl(fallback?.[9]) || 'google-preview-icon.svg';
+}
+
+function renderHomepageDealProducts(rows, sectionSelections){
+  if(!sectionSelections || typeof sectionSelections !== 'object') return;
+
+  const sectionConfigs = [
+    { key:'dealsUnder100', sectionId:'dealsUnder100' },
+    { key:'deals101500', sectionId:'deals101500' },
+    { key:'deals5011000', sectionId:'deals5011000' }
+  ];
+  const productsById = new Map(rows.map(product=>[String(product.id || ''), product]));
+
+  sectionConfigs.forEach(config=>{
+    const selectedIds = sectionSelections[config.key];
+    if(!Array.isArray(selectedIds) || !selectedIds.length) return;
+
+    const section = document.getElementById(config.sectionId);
+    const slider = section?.querySelector('.hardware-deals-swiper');
+    const wrapper = slider?.querySelector('.swiper-wrapper');
+    if(!wrapper) return;
+
+    wrapper.querySelectorAll('.hardware-deal-slide--admin').forEach(slide=>slide.remove());
+    selectedIds.forEach(id=>{
+      const product = productsById.get(String(id));
+      const name = String(product?.name || '').trim();
+      if(!product || !name) return;
+
+      const price = Number(String(product.price || 0).replace(/,/g, ''));
+      const hasPrice = Number.isFinite(price) && price > 0;
+      const formattedPrice = hasPrice ? price.toLocaleString() : '';
+      const priceLabel = hasPrice ? `KES ${formattedPrice} +VAT` : 'Price on request';
+      const message = hasPrice
+        ? `Hi Frontline Hardware, I want to order ${name} at KES ${formattedPrice} + VAT.`
+        : `Hi Frontline Hardware, please share the current price and availability for ${name}.`;
+
+      const slide = document.createElement('div');
+      slide.className = 'swiper-slide hardware-deal-slide--admin';
+      const card = document.createElement('a');
+      card.className = 'hardware-deal-card';
+      card.href = `https://wa.me/254727791535?text=${encodeURIComponent(message)}`;
+      card.target = '_blank';
+      card.rel = 'noopener';
+      card.setAttribute('aria-label', `Ask about ${name} on WhatsApp`);
+
+      const imageUrl = resolveLiveProductImage(product);
+      if(imageUrl){
+        const image = document.createElement('img');
+        image.src = imageUrl;
+        image.alt = name;
+        image.loading = 'lazy';
+        card.appendChild(image);
+      }
+
+      const priceBadge = document.createElement('span');
+      priceBadge.className = 'hardware-deal-price';
+      priceBadge.textContent = priceLabel;
+      card.appendChild(priceBadge);
+
+      const copy = document.createElement('span');
+      copy.className = 'hardware-deal-copy';
+      const title = document.createElement('strong');
+      title.textContent = name;
+      const action = document.createElement('span');
+      action.innerHTML = '<i class="fa-brands fa-whatsapp" aria-hidden="true"></i> Order on WhatsApp';
+      copy.append(title, action);
+      card.appendChild(copy);
+      slide.appendChild(card);
+      wrapper.appendChild(slide);
+    });
+
+    if(slider.swiper) slider.swiper.update();
+  });
 }
 
 initEasySellSwiper();
-
-// faq
-const faqWrap = document.getElementById('faqWrap');
-if(faqWrap){
-  if(Array.isArray(window.faqs)){
-    faqWrap.innerHTML = window.faqs.map((f,i)=>`
- <div class="faq-item" data-i="${i}">
-  <button type="button" class="faq-q">${f[0]} <i class="fa-solid fa-plus"></i></button>
-   <div class="faq-a"><p>${f[1]}</p></div>
- </div>
-`).join('');
-    document.querySelectorAll('.faq-item').forEach(item=>{
-      item.querySelector('.faq-q').addEventListener('click', ()=>{
-        const wasOpen = item.classList.contains('open');
-        document.querySelectorAll('.faq-item').forEach(i=>{ i.classList.remove('open'); i.querySelector('.faq-a').style.maxHeight=null; });
-        if(!wasOpen){ item.classList.add('open'); const a=item.querySelector('.faq-a'); a.style.maxHeight = a.scrollHeight+'px'; }
-      });
-    });
-  }else{
-    console.warn('`faqs` is missing or not an array — FAQs not rendered.');
-    faqWrap.innerHTML = '<p>No FAQs available.</p>';
-  }
-}
 
 window.addEventListener('error', (event)=>{
   console.error('Unhandled script error:', event.error || event.message);
@@ -803,6 +1095,7 @@ initCookieConsent();
 let BACKEND_CONFIGURED = !SUPABASE_URL.includes("PASTE_YOUR") && !SUPABASE_ANON_KEY.includes("PASTE_YOUR");
 let LIVE_DEALS_ENABLED = true;
 let LIVE_PRODUCTS_ENABLED = true;
+let LIVE_SITE_SETTINGS = {};
 
 function updateBackendConfiguredFlag(){
   BACKEND_CONFIGURED = !SUPABASE_URL.includes("PASTE_YOUR") && !SUPABASE_ANON_KEY.includes("PASTE_YOUR");
@@ -841,6 +1134,10 @@ async function loadRuntimeConfig(){
         const settingsRows = await settingsRes.json();
         const settings = settingsRows?.[0]?.settings;
         if(settings){
+          LIVE_SITE_SETTINGS = settings;
+          renderAdvertisementBanner(settings.advertisement || {});
+          renderHowToVideos(settings.howToVideos || {});
+          renderFridayFest(settings.fridayFest || {});
           const eyebrow = document.querySelector('.easy-sell .eyebrow');
           const title = document.querySelector('.easy-sell h2');
           const description = document.querySelector('.easy-sell .lede');
@@ -1016,7 +1313,8 @@ async function loadLiveProducts(){
   if(!LIVE_PRODUCTS_ENABLED) return;
   if(!BACKEND_CONFIGURED) return; // no backend set up yet — built-in list stays in place
   try{
-    const res = await fetchWithTimeout(`${SUPABASE_URL}/rest/v1/products?select=*&order=created_at.desc&limit=1000`, {
+    const productFields = 'id,brand_key,brand_display,model_type,name,category,description,price,slug,availability,image_url,colors,sizes,size_prices,is_top_product,created_at';
+    const res = await fetchWithTimeout(`${SUPABASE_URL}/rest/v1/products?select=${encodeURIComponent(productFields)}&order=created_at.desc&limit=1000`, {
       headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` }
     }, 12000);
     if(!res.ok) throw new Error('Request failed: ' + res.status);
@@ -1037,8 +1335,42 @@ async function loadLiveProducts(){
       .filter(r => r.is_top_product && (r.name || '').trim())
       .slice(0, 12);
     if(topProducts.length) renderLiveTopProducts(topProducts);
+    renderHomepageDealProducts(rows, LIVE_SITE_SETTINGS.homepageDealProducts);
   }catch(err){
     console.warn('Could not load live products, showing built-in list instead:', err);
+  }
+}
+
+async function loadCatalogueProducts(){
+  try{
+    const res = await fetchWithTimeout('products/catalogue.json?v=20261209-prices', {}, 12000);
+    if(!res.ok) throw new Error('Request failed: ' + res.status);
+    const rows = await res.json();
+    if(!Array.isArray(rows)) throw new Error('Product catalogue must be an array');
+    const catalogueProducts = rows.map(row=>{
+      const brand = String(row.brand || '').trim();
+      const name = String(row.name || '').trim();
+      const category = String(row.category || '').trim();
+      const slug = String(row.slug || '').trim();
+      const image = String(row.image_file || '').trim();
+      if(!brand || !name || !category || !slug || !image){
+        throw new Error('Product catalogue contains an incomplete record');
+      }
+      const priceValue = Number(String(row.price_KES || '').replace(/,/g, ''));
+      const price = Number.isFinite(priceValue) && priceValue > 0 ? priceValue.toLocaleString() : '';
+      return [
+        String(row.brand_key || brand.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')),
+        brand, String(row.model_type || ''), name, category,
+        String(row.description || 'Price and availability are confirmed on request.'),
+        price, slug, String(row.availability || 'Check availability'),
+        `products/catalogue/${image}`, String(row.colors || ''), String(row.sizes || ''), String(row.size_prices || '')
+      ];
+    });
+    const existingSlugs = new Set(products.map(product=>product[7]));
+    products = [...products, ...catalogueProducts.filter(product=>!existingSlugs.has(product[7]))];
+    refreshProductFilterUI();
+  }catch(err){
+    console.warn('Could not load catalogue products, showing the existing list instead:', err);
   }
 }
 
@@ -1049,7 +1381,6 @@ let products = [
  ["union", "UNION", "Lever Lockset", "Union Lever Lockset (Antique Brass)", "Door Locks & Security", "ASSA ABLOY quality, made from high quality materials for maximum strength, precision smooth locking mechanism.", "2700", "union-lever-lockset-brass-a", "In Stock","assets/optimized/inline-042.jpg"],
  ["union", "UNION", "Lever Lockset", "Union Lever Lockset (Black)", "Door Locks & Security", "ASSA ABLOY quality, made from high quality materials for maximum strength, precision smooth locking mechanism.", "3000", "union-lever-lockset-black", "In Stock","assets/optimized/inline-017.jpg"],
  ["oxford", "OXFORD", "Steel Hinge", "Oxford Steel Hinge", "Cabinet Fittings", "Made from high quality steel for long lasting performance, precision engineered for smooth quiet movement, rust resistant finish.", "200", "oxford-steel-hinge", "In Stock","assets/optimized/inline-043.jpg"],
- ["union", "UNION", "Lever Lockset", "Union Lever Lockset (Antique Brass)", "Door Locks & Security", "ASSA ABLOY quality, made from high quality materials for maximum strength, precision smooth locking mechanism.", "2700", "union-lever-lockset-brass-b", "In Stock","assets/optimized/inline-044.jpg"],
  ["seweco", "SEWECO", "Wood Finish", "Seweco Wood Finishes - Clear", "Paint Supplies", "Premium quality clear finish that enhances the natural beauty of wood, durable protection against wear, moisture and scratches, smooth easy application.", "3300", "seweco-wood-finish-clear", "In Stock","assets/optimized/inline-045.jpg"],
  ["moment", "MOMENT", "Bathroom Door Lock", "Moment Bathroom Door Lock with Handle (Antique Bronze)", "Door Locks & Security", "High quality classical door handle with smooth locking mechanism, easy to install with all fittings included.", "1000", "moment-bathroom-lock-bronze", "In Stock","assets/optimized/inline-013.jpg"],
  ["union", "UNION", "Lever Lockset", "Union Lever Lockset (Satin Nickel)", "Door Locks & Security", "ASSA ABLOY quality, made from high quality materials for maximum strength, precision smooth locking mechanism.", "3000", "union-lever-lockset-nickel", "In Stock","assets/optimized/inline-012.jpg"],
@@ -1099,7 +1430,7 @@ let cordlessProducts = [
  ["total", "TOTAL", "Total P20S Cordless Palm Sander (20V, Tool Only)", "Cordless Tools", "High performance motor for efficient smooth sanding, compact lightweight ergonomic design, durable long-lasting build.", "total-p20s-cordless-palm-sander","assets/optimized/inline-084.jpg"],
  ["total", "TOTAL", "Total P20S Cordless Drill Set 2.0Ah (20V, with Impact Function)", "Cordless Tools", "High torque motor with impact function for heavy-duty tasks, includes 2x 2.0Ah batteries and carry case.", "total-p20s-cordless-drill-2ah","assets/optimized/inline-085.jpg"]
 ];
-function productCardHtml(p, idx){
+function productCardHtml(p, idx, eagerImage = false){
   const availClass = p[8]==='In Stock' ? 'ok' : (p[8]==='Low Stock' ? 'low' : 'pre');
   const productName = p[3] || p[2] || 'Product image';
   const safeName = escapeHtml(productName);
@@ -1115,7 +1446,7 @@ function productCardHtml(p, idx){
      <div class="prod-media">
        <span class="prod-tag avail-${availClass}">${safeAvailability}</span>
       <button type="button" class="wish-heart" data-wish="${safeSlug}" aria-label="Save ${escapeAttr(productName)} to wishlist"><i class="fa-solid fa-heart"></i></button>
-      <img src="${escapeAttr(safeImage)}" loading="${idx < 6 ? 'eager' : 'lazy'}" decoding="async" alt="${escapeAttr(productName)}">
+      <img src="${escapeAttr(safeImage)}" loading="${eagerImage ? 'eager' : 'lazy'}" decoding="async" alt="${escapeAttr(productName)}">
      </div>
      <div class="prod-body">
        <span class="prod-brand">${safeBrandCat}</span>
@@ -1147,11 +1478,16 @@ function renderProducts(list){
   // group, preserving the master category order, then any extra categories found
   const orderedCats = [...categories, ...new Set(list.map(p=>p[4]))].filter((c,i,arr)=>arr.indexOf(c)===i);
   const groups = orderedCats.map(cat => [cat, list.filter(p=>p[4]===cat)]).filter(([,items])=>items.length);
+  let eagerProductCount = 0;
   container.innerHTML = groups.map(([cat, items])=>{
     const id = 'cat-' + slugifyCat(cat);
     return `<div class="cat-group" id="${id}">
       <div class="cat-group-head"><h3>${escapeHtml(cat)}</h3><span>${items.length} item${items.length===1?'':'s'}</span></div>
-      <div class="prod-grid">${items.map(p=>productCardHtml(p, list.indexOf(p))).join('')}</div>
+      <div class="prod-grid">${items.map(p=>{
+        const eagerImage = eagerProductCount < 6;
+        eagerProductCount++;
+        return productCardHtml(p, list.indexOf(p), eagerImage);
+      }).join('')}</div>
     </div>`;
   }).join('');
   container.querySelectorAll('[data-view-index]').forEach(btn=>{
@@ -1505,8 +1841,14 @@ refreshProductFilterUI();
 renderMobileCategoryLinks();
 async function initLiveContent(){
   await loadRuntimeConfig();
+  await loadCatalogueProducts();
   await loadLiveDeals();
-  await loadLiveProducts();
+  const scheduleLiveProducts = () => loadLiveProducts();
+  if('requestIdleCallback' in window){
+    window.requestIdleCallback(scheduleLiveProducts, {timeout: 2500});
+  }else{
+    window.setTimeout(scheduleLiveProducts, 1500);
+  }
 }
 initLiveContent();
 
@@ -1538,21 +1880,32 @@ document.querySelectorAll('.tab-btn').forEach(btn=>{
 
 // theme toggle (persisted across visits + respects OS preference on first visit)
 function initializeThemeToggle(){
-  const themeBtn = document.getElementById('themeToggle');
+  const themeButtons = [
+    document.getElementById('themeToggle'),
+    document.getElementById('mobileThemeToggle')
+  ].filter(Boolean);
   const root = document.documentElement;
   const savedTheme = localStorage.getItem('frontline-theme');
   const initialTheme = savedTheme || 'light';
-  
-  if(themeBtn){
+  if(themeButtons.length){
     root.setAttribute('data-theme', initialTheme);
-    themeBtn.innerHTML = initialTheme === 'dark' ? '<i class="fa-solid fa-sun"></i>' : '<i class="fa-solid fa-moon"></i>';
-    themeBtn.addEventListener('click', ()=>{
+    const updateThemeButtons = (theme)=>{
+      const icon = theme === 'dark' ? 'fa-sun' : 'fa-moon';
+      themeButtons.forEach((button)=>{
+        button.innerHTML = button.id === 'mobileThemeToggle'
+          ? `<i class="fa-solid ${icon}" aria-hidden="true"></i> ${theme === 'dark' ? 'Light mode' : 'Dark mode'}`
+          : `<i class="fa-solid ${icon}" aria-hidden="true"></i>`;
+        button.setAttribute('aria-pressed', String(theme === 'dark'));
+      });
+    };
+    updateThemeButtons(initialTheme);
+    themeButtons.forEach((themeBtn)=> themeBtn.addEventListener('click', ()=>{
       const isDark = root.getAttribute('data-theme') === 'dark';
       const next = isDark ? 'light' : 'dark';
       root.setAttribute('data-theme', next);
       localStorage.setItem('frontline-theme', next);
-      themeBtn.innerHTML = next === 'dark' ? '<i class="fa-solid fa-sun"></i>' : '<i class="fa-solid fa-moon"></i>';
-    });
+      updateThemeButtons(next);
+    }));
   }
 }
 
@@ -1631,7 +1984,14 @@ function syncMobileMenuState(){
 function renderMobileCategoryLinks(){
   const list = document.getElementById('mobileCategoryList');
   if(!list) return;
-  list.innerHTML = categories.map(c=>`<a href="#cat-${slugifyCat(c)}">${escapeHtml(c)}</a>`).join('');
+  list.innerHTML = mobileMenuGroups.map(group=>`
+    <details class="mobile-menu-group">
+      <summary>${escapeHtml(group.name)}</summary>
+      <div class="mobile-menu-group-links">
+        ${group.items.map(([label, category])=>`<a class="mobile-category-link" href="#cat-${slugifyCat(category)}">${escapeHtml(label)}</a>`).join('')}
+      </div>
+    </details>
+  `).join('');
 }
 burger.addEventListener('click', ()=>{
   mobileMenu.classList.toggle('open');
@@ -1651,16 +2011,15 @@ window.addEventListener('resize', ()=>{
   }
 });
 
-// contact + newsletter forms — save to Supabase "leads" table when backend is configured,
-// otherwise fall back to a friendly inline confirmation only.
+// Footer contact and newsletter forms save to Supabase when the backend is configured.
 const FORM_RATE_LIMITS = {
-  contact_form: { windowMs: 10 * 60 * 1000, maxAttempts: 3, cooldownMs: 60 * 1000 },
+  footer_form: { windowMs: 10 * 60 * 1000, maxAttempts: 3, cooldownMs: 60 * 1000 },
   delivery_form: { windowMs: 10 * 60 * 1000, maxAttempts: 3, cooldownMs: 60 * 1000 },
   newsletter: { windowMs: 10 * 60 * 1000, maxAttempts: 5, cooldownMs: 30 * 1000 }
 };
 
 const FORM_FIRST_SEEN_AT = {
-  contact_form: Date.now(),
+  footer_form: Date.now(),
   delivery_form: Date.now(),
   newsletter: Date.now()
 };
@@ -1772,69 +2131,60 @@ async function submitLead(payload){
     return { ok: false };
   }
 }
-document.getElementById('contactForm')?.addEventListener('submit', async (e)=>{
+document.getElementById('footerContactForm')?.addEventListener('submit', (e)=>{
   e.preventDefault();
-  const statusEl = document.getElementById('cfStatus');
-  const submitBtn = e.target.querySelector('button[type="submit"]');
+  const form = e.currentTarget;
+  const statusEl = document.getElementById('footerContactStatus');
 
-  if(Date.now() - FORM_FIRST_SEEN_AT.contact_form < 2000){
+  if(Date.now() - FORM_FIRST_SEEN_AT.footer_form < 2000){
     if(statusEl) statusEl.textContent = 'Please wait a moment and try again.';
     return;
   }
+  if(document.getElementById('footerWebsite')?.value.trim()) return;
 
-  if(document.getElementById('cfWebsite')?.value.trim()) return;
-
-  const throttle = checkAndRecordRateLimit('contact_form');
+  const throttle = checkAndRecordRateLimit('footer_form');
   if(!throttle.ok){
     if(statusEl) statusEl.textContent = `Too many attempts. Try again in ${formatWait(throttle.waitMs)}.`;
     return;
   }
 
-  const safeName = sanitizeText(document.getElementById('cfName')?.value || '', 120);
-  const safePhone = sanitizePhone(document.getElementById('cfPhone')?.value || '');
-  const safeEmail = sanitizeEmail(document.getElementById('cfEmail')?.value || '');
-  const safeNeed = sanitizeText(document.getElementById('cfNeed')?.value || '', 80);
-  const safeMessage = sanitizeText(document.getElementById('cfMessage')?.value || '', 1000);
+  const safeName = sanitizeText(document.getElementById('footerName')?.value, 120);
+  const safeRegion = sanitizeText(document.getElementById('footerRegion')?.value, 100);
+  const safeEmail = sanitizeEmail(document.getElementById('footerEmail')?.value);
+  const rawPhone = document.getElementById('footerPhone')?.value || '';
+  const safePhone = rawPhone.trim() ? sanitizePhone(rawPhone) : '';
+  const safeMessage = sanitizeText(document.getElementById('footerMessage')?.value, 1000);
 
-  if(!safeName || !safePhone){
-    statusEl.textContent = 'Please enter a valid name and phone number.';
+  if(!safeName || safeName.length < 2 || !safeRegion || !safeEmail || (rawPhone.trim() && !safePhone) || !safeMessage){
+    if(statusEl) statusEl.textContent = 'Please enter a valid name, region, email, and message.';
     return;
   }
 
-  if(safeName.length < 2 || safeMessage.length > 1000){
-    statusEl.textContent = 'Please enter a real name and a shorter message.';
+  const submissionKey = [safeName, safeRegion, safeEmail, safePhone, safeMessage].join('|').toLowerCase();
+  if(hasRecentDuplicate('footer_form', submissionKey)){
+    if(statusEl) statusEl.textContent = 'This message was already opened recently.';
     return;
   }
 
-  const submissionKey = [safeName, safePhone, safeEmail, safeNeed, safeMessage].join('|').toLowerCase();
-  if(hasRecentDuplicate('contact_form', submissionKey)){
-    statusEl.textContent = 'This enquiry was already submitted recently.';
+  const message = [
+    'Hi Frontline Hardware, I have an enquiry.',
+    '',
+    `Name: ${safeName}`,
+    `Country / Region: ${safeRegion}`,
+    `Email: ${safeEmail}`,
+    safePhone ? `Phone: ${safePhone}` : '',
+    '',
+    safeMessage
+  ].filter(Boolean).join('\n');
+  const whatsappWindow = window.open(`https://wa.me/254727791535?text=${encodeURIComponent(message)}`, '_blank');
+  if(!whatsappWindow){
+    if(statusEl) statusEl.textContent = 'Please allow pop-ups to open WhatsApp, or call us on +254 727 791 535.';
     return;
   }
-
-  statusEl.textContent = "Sending…";
-  if(submitBtn) submitBtn.disabled = true;
-  const payload = {
-    source: 'contact_form',
-    name: safeName,
-    phone: safePhone,
-    email: safeEmail,
-    message: `[${safeNeed || 'General Enquiry'}] ${safeMessage}`
-  };
-  try{
-    const result = await submitLead(payload);
-    rememberSubmission('contact_form', submissionKey);
-    e.target.reset();
-    if(result.ok){
-      window.location.assign('thank-you.html');
-      return;
-    }
-    statusEl.textContent = result.ok
-      ? "Thanks — your enquiry has been sent. Our team will call you back shortly."
-      : "Thanks — we've noted your enquiry. If it's urgent, please WhatsApp us directly.";
-  }finally{
-    if(submitBtn) submitBtn.disabled = false;
-  }
+  whatsappWindow.opener = null;
+  rememberSubmission('footer_form', submissionKey);
+  form.reset();
+  if(statusEl) statusEl.textContent = 'Your message is ready in WhatsApp. Please send it there to complete your enquiry.';
 });
 document.getElementById('newsletterForm')?.addEventListener('submit', async (e)=>{
   e.preventDefault();
@@ -1883,6 +2233,14 @@ window.addEventListener('scroll', ()=>{
   navQuoteBtn.classList.toggle('show', y > window.innerHeight * 0.6);
 });
 scrollTopBtn.addEventListener('click', ()=> window.scrollTo({top:0, behavior:'smooth'}));
+
+const siteFooter = document.getElementById('contact');
+if(siteFooter){
+  const footerObserver = new IntersectionObserver(([entry])=>{
+    document.body.classList.toggle('footer-visible', entry.isIntersecting);
+  });
+  footerObserver.observe(siteFooter);
+}
 
 const deliveryModal = document.getElementById('deliveryModal');
 const deliveryForm = document.getElementById('deliveryForm');
@@ -1999,6 +2357,37 @@ document.querySelectorAll('.count').forEach(el=> countIo.observe(el));
 
 // GSAP hero entrance
 const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// Product deals carousel
+if(window.Swiper){
+  document.querySelectorAll('.hardware-deals-swiper').forEach((slider)=>{
+    const section = slider.closest('.hardware-deals');
+    if(!section) return;
+    new Swiper(slider, {
+      slidesPerView: 1,
+      spaceBetween: 16,
+      rewind: true,
+      speed: 550,
+      autoplay: prefersReducedMotion ? false : {
+        delay: 3200,
+        disableOnInteraction: false,
+        pauseOnMouseEnter: true
+      },
+      pagination: {
+        el: section.querySelector('.hardware-deals-pagination'),
+        clickable: true
+      },
+      navigation: {
+        prevEl: section.querySelector('.hardware-deals-prev'),
+        nextEl: section.querySelector('.hardware-deals-next')
+      },
+      keyboard: {
+        enabled: true,
+        onlyInViewport: true
+      }
+    });
+  });
+}
 
 // hero background slider — advances automatically through all slides, any count
 (function initHeroSlider(){

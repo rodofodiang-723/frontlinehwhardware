@@ -53,6 +53,7 @@ This script creates:
 - **products**: Public read, staff/manager insert/update, admin delete
 - **offers**: Public read, staff/manager insert/update, admin delete
 - **leads**: Public insert (with validation), admin/manager read/delete
+- **Products API grants**: Public read and authenticated write privileges, still constrained by RLS; the product ID sequence is granted only when one exists
 
 ---
 
@@ -73,6 +74,7 @@ Query executed successfully
 This script creates:
 - **admin_audit_logs**: Audit trail table for admin actions
 - **Media bucket policies**: Restrict upload/delete to authenticated staff
+- **Storage API grants**: Public read and authenticated write privileges for Storage objects, still constrained by RLS
 
 ---
 
@@ -103,15 +105,30 @@ select
   schemaname,
   tablename,
   policyname,
+  permissive,
   cmd,
   roles,
-  qual
+  qual,
+  with_check
 from pg_policies
 where schemaname = 'public'
 order by tablename, policyname;
 ```
 
-**Expected output** should show ~13 rows (3 policies per main table + audit + storage).
+Check that the `products_staff_insert` and `products_staff_update` policies allow the `authenticated` database role, and that there are no unexpected **RESTRICTIVE** policies blocking products writes.
+
+Check the PostgREST table privileges separately; RLS policies do not grant SQL privileges:
+
+```sql
+select grantee, privilege_type
+from information_schema.role_table_grants
+where table_schema = 'public'
+  and table_name = 'products'
+  and grantee in ('anon', 'authenticated')
+order by grantee, privilege_type;
+```
+
+Expected: `anon` has `SELECT`; `authenticated` has `SELECT`, `INSERT`, `UPDATE`, and `DELETE`. RLS continues to restrict which authenticated writes succeed.
 
 ---
 
@@ -155,13 +172,13 @@ console.log(error.message);  // Should show "new row violates row-level security
 
 ## Phase 6: Configure Admin User Roles
 
-### Step 6.1: Set up custom claims for admin users
+### Step 6.1: Set the role in App Metadata
 
 For each admin/manager user, add the role to their custom claims:
 
 1. Go to **Authentication** > **Users**
 2. Click on an admin user
-3. Under **User Metadata** (or **App Metadata**), add or edit:
+3. Under **App Metadata**, add or edit:
 
 ```json
 {
@@ -169,23 +186,26 @@ For each admin/manager user, add the role to their custom claims:
 }
 ```
 
-For managers:
+For managers, use:
 ```json
 {
   "role": "manager"
 }
 ```
 
-For staff (if applicable):
+For staff, use:
 ```json
 {
   "role": "staff"
 }
 ```
 
-4. Click **Save**
+4. Click **Save**.
+5. Have that user **log out and sign in again** so Supabase issues a JWT containing the updated App Metadata.
 
-**Repeat for all admin/manager accounts.**
+Do not set this in **User Metadata**. User Metadata is user-editable and is not trusted by the RLS policies in this project. Both the dashboard and database policies read `app_metadata.role`.
+
+**Repeat for every account that needs dashboard write access.**
 
 ---
 
@@ -219,15 +239,19 @@ For staff (if applicable):
 ✅ **Expected** when public users try to write. This is the RLS gate working.
 
 ### Issue: Admin user can't insert products
-❌ **Problem**: User lacks role in metadata.
-- [ ] Go to **Authentication** > **Users**, find the user
-- [ ] Add `"role": "admin"` to **App Metadata**
-- [ ] Have the user log out and log back in (JWT is cached)
+❌ **Problem**: Product writes and photo uploads are allowed only by the configured RLS policies for authenticated users with an `app_metadata.role` of `admin`, `manager`, or `staff`.
+- [ ] In **Authentication** > **Users**, verify the account has the correct `role` in **App Metadata** (not User Metadata).
+- [ ] In **SQL Editor**, run [admin2/rls_policies.sql](admin2/rls_policies.sql) to allow staff-role product inserts and updates.
+- [ ] Run [admin2/security_hardening.sql](admin2/security_hardening.sql) to create the `product-photos` bucket and its staff upload policies.
+- [ ] Check **Authentication** > **Policies** and confirm `products_staff_insert`, `products_staff_update`, `media_staff_insert`, and `media_staff_update` exist.
+- [ ] Verify API grants as well as policies. PostgREST needs both; the updated policy scripts install the required limited grants.
+- [ ] Have the user log out and sign in again to refresh the JWT, then retry saving the product.
+- [ ] If it still fails, read the dashboard's **Signed-in role**, Supabase error, code, and hint. Run the policy and grant queries in Phase 4.2 against this same project. A missing/wrong role indicates stale or incorrect App Metadata; a restrictive policy or missing grant indicates database setup drift.
 
 ### Issue: Policies don't appear in dashboard
 ❌ **Problem**: Script may have failed.
 - [ ] Go to **SQL Editor**
-- [ ] Run the policy script again
+- [ ] Run the applicable policy script again: [admin2/rls_policies.sql](admin2/rls_policies.sql) for table access or [admin2/security_hardening.sql](admin2/security_hardening.sql) for Storage access
 - [ ] Check for error messages at the bottom
 
 ### Issue: Can read/write public data but don't see new rows
@@ -261,4 +285,3 @@ If issues arise:
 2. Run diagnostic SQL queries from the SQL Editor
 3. Review error messages in browser console (F12)
 4. Contact Supabase support if policies fail to apply
-

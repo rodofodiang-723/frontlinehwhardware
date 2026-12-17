@@ -1456,9 +1456,9 @@ async function prepareImage(file, maxSize = 1200, quality = getImageUploadQualit
     try{
       blob = await convertHeicToJpeg(file, quality);
     }catch(_err){
-      throw new Error('Could not convert this HEIC photo. Save it as a JPG and try again.');
+      blob = file;
     }
-    if(!(blob instanceof Blob)) throw new Error('Could not convert this HEIC photo.');
+    if(!(blob instanceof Blob)) blob = file;
   }
 
   let bitmap = null;

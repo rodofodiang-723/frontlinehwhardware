@@ -3,8 +3,10 @@ const path = require('node:path');
 
 const root = path.resolve(__dirname, '..');
 const integratedSite = path.join(root, 'frontline-hardware-integrated');
+const legacyAdmin = path.join(root, 'admin2');
 const output = path.join(root, 'netlify-output');
 const adminOutput = path.join(output, 'admin');
+const legacyAdminOutput = path.join(output, 'admin2');
 function getEnvironmentValue(primaryName, fallbackName) {
   const primaryValue = process.env[primaryName]?.trim();
   const fallbackValue = process.env[fallbackName]?.trim();
@@ -36,7 +38,8 @@ if (supabasePublishableKey && !/^sb_publishable_[a-z0-9_-]+$/i.test(supabasePubl
 
 for (const requiredPath of [
   path.join(integratedSite, 'index.html'),
-  path.join(integratedSite, 'admin', 'index.html')
+  path.join(integratedSite, 'admin', 'index.html'),
+  path.join(legacyAdmin, 'admin_2.html')
 ]) {
   if (!fs.existsSync(requiredPath)) {
     throw new Error(`Missing integrated site entry point: ${requiredPath}.`);
@@ -51,6 +54,14 @@ fs.cpSync(integratedSite, output, {
     return relativePath !== '.netlifyignore' &&
       relativePath !== 'deployment-notes.txt' &&
       !relativePath.endsWith('.sql');
+  }
+});
+
+fs.cpSync(legacyAdmin, legacyAdminOutput, {
+  recursive: true,
+  filter: (source) => {
+    const relativePath = path.relative(legacyAdmin, source).replace(/\\/g, '/').toLowerCase();
+    return !relativePath.endsWith('.sql');
   }
 });
 

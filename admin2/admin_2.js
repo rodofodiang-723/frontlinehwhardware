@@ -186,9 +186,6 @@ function bindSectionToggle(buttonId){
   });
 }
 
-bindSectionToggle('sectionToggle');
-bindSectionToggle('popularCategoriesToggle');
-
 const DEFAULT_SITE_SETTINGS = {
   eyebrow: 'Top Products',
   title: 'Favourite-selling Products',
@@ -207,14 +204,6 @@ const DEFAULT_SITE_SETTINGS = {
 };
 
 function applySiteSettings(settings = DEFAULT_SITE_SETTINGS){
-  document.getElementById('sectionEyebrow').value = settings.eyebrow || DEFAULT_SITE_SETTINGS.eyebrow;
-  document.getElementById('sectionTitle').value = settings.title || DEFAULT_SITE_SETTINGS.title;
-  document.getElementById('sectionDescription').value = settings.description || DEFAULT_SITE_SETTINGS.description;
-
-  const popular = settings.popularCategories || DEFAULT_SITE_SETTINGS.popularCategories;
-  document.getElementById('popularCategoriesEyebrow').value = popular.eyebrow || DEFAULT_SITE_SETTINGS.popularCategories.eyebrow;
-  document.getElementById('popularCategoriesTitle').value = popular.title || DEFAULT_SITE_SETTINGS.popularCategories.title;
-
   const advertisement = settings.advertisement || {};
   document.getElementById('adBannerTitle').value = advertisement.title || '';
   document.getElementById('adBannerText').value = advertisement.text || '';
@@ -237,20 +226,6 @@ function applySiteSettings(settings = DEFAULT_SITE_SETTINGS){
   document.getElementById('fridayFestTitle').value = !fridayFestTitle || fridayFestTitle === 'FRONTLINE FRIDAY FEST' ? 'FRONTLINE MEGA BUNDLES' : fridayFestTitle;
   document.getElementById('fridayFestConfettiEnabled').checked = fridayFest.confettiEnabled !== false;
 
-  const cards = Array.isArray(popular.cards) && popular.cards.length ? popular.cards : DEFAULT_SITE_SETTINGS.popularCategories.cards;
-  for (let i = 0; i < 5; i++) {
-    const card = cards[i] || {};
-    document.getElementById(`popularCategory${i + 1}Title`).value = card.title || '';
-    document.getElementById(`popularCategory${i + 1}Text`).value = card.text || '';
-    document.getElementById(`popularCategory${i + 1}Link`).value = card.link || '';
-    const imageInput = document.getElementById(`popularCategory${i + 1}Image`);
-    const preview = document.getElementById(`popularCategory${i + 1}Preview`);
-    imageInput.value = card.image || '';
-    if (preview) {
-      const imgUrl = safeImageUrl(card.image || '');
-      preview.innerHTML = imgUrl ? `<img src="${escapeAttr(imgUrl)}" alt="preview">` : '<i class="fa-solid fa-image"></i>';
-    }
-  }
 }
 
 function renderAdminAdBannerPreview(mediaUrl, mediaType, localFile = null){
@@ -2447,7 +2422,6 @@ function resetForm(){
 }
 
 document.getElementById('cancelEditBtn').addEventListener('click', resetForm);
-document.getElementById('addTopProductBtn').addEventListener('click', startAddTopProduct);
 
 async function deleteProduct(id){
   if(!isAllowed('delete_product')) return;

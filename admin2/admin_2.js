@@ -996,9 +996,14 @@ function escapeAttr(v){
 }
 
 function safeImageUrl(url){
-  const raw = String(url || '').trim();
+  let raw = String(url || '').trim();
   if(!raw) return '';
   if(/^data:image\//i.test(raw)) return raw;
+  /* Photos imported from the storefront are saved as relative paths such as products/catalogue/fx001.webp.
+     The admin page lives in a different folder, so point those paths at the storefront folder. */
+  if(!/^[a-z][a-z0-9+.-]*:/i.test(raw) && !raw.startsWith('/') && !raw.startsWith('./') && !raw.startsWith('../')){
+    raw = STOREFRONT_ASSET_PREFIX + raw;
+  }
   try{
     const parsed = new URL(raw, window.location.href);
     if(parsed.protocol === 'http:' || parsed.protocol === 'https:') return parsed.href;

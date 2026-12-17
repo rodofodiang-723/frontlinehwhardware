@@ -63,8 +63,9 @@ This script creates:
 
 1. Go to **SQL Editor** again
 2. Copy the entire contents of [admin2/security_hardening.sql](admin2/security_hardening.sql)
-3. Paste into a new SQL query
-4. Click **Run**
+3. Replace `YOUR_ADMIN_EMAIL` with the email used to sign in to the admin panel
+4. Paste into a new SQL query
+5. Click **Run**
 
 **Expected output:**
 ```
@@ -72,6 +73,7 @@ Query executed successfully
 ```
 
 This script creates:
+- **Admin app metadata role**: Sets the admin login's `role` to `admin`
 - **admin_audit_logs**: Audit trail table for admin actions
 - **Media bucket policies**: Restrict upload/delete to authenticated staff
 - **Storage API grants**: Public read and authenticated write privileges for Storage objects, still constrained by RLS

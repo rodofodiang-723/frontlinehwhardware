@@ -12,7 +12,8 @@ let allProducts = [];
 let homepageDealProducts = {
   dealsUnder100: [],
   deals101500: [],
-  deals5011000: []
+  deals5011000: [],
+  fridayFest: []
 };
 let allLeads = [];
 let allOffers = [];
@@ -63,6 +64,8 @@ const HOMEPAGE_DEAL_SECTIONS = [
   { key:'deals101500', pickerId:'homepageDealProducts101500', title:'Big Value Under KES 500' },
   { key:'deals5011000', pickerId:'homepageDealProducts5011000', title:'Your First Workshop' }
 ];
+const MEGA_DEALS_SECTION = { key:'fridayFest', pickerId:'homepageDealProductsFridayFest', title:'Mega Deals' };
+const ALL_HOME_PAGE_DEAL_SECTIONS = [...HOMEPAGE_DEAL_SECTIONS, MEGA_DEALS_SECTION];
 
 async function convertHeicToJpeg(file, quality){
   heicConverterPromise ||= import('https://cdn.jsdelivr.net/npm/@keeratita/heic-converter@0.4.1/dist/index.mjs');
@@ -574,6 +577,8 @@ document.getElementById('fridayFestForm')?.addEventListener('submit', async (eve
     title: document.getElementById('fridayFestTitle').value.trim() || 'FRONTLINE MEGA BUNDLES',
     confettiEnabled: document.getElementById('fridayFestConfettiEnabled').checked
   };
+  const selectedMegaDeals = [...document.querySelectorAll('[data-homepage-deal-product="fridayFest"]:checked')]
+    .map(input=>input.value);
   const button = document.getElementById('saveFridayFestBtn');
   button.disabled = true;
   button.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Saving...';
@@ -584,13 +589,25 @@ document.getElementById('fridayFestForm')?.addEventListener('submit', async (eve
       .eq('id', 'storefront')
       .maybeSingle();
     if(existing.error) throw existing.error;
-    const settings = { ...(existing.data?.settings || {}), fridayFest };
+    const currentSettings = existing.data?.settings || {};
+    const settings = {
+      ...currentSettings,
+      fridayFest,
+      homepageDealProducts: {
+        ...(currentSettings.homepageDealProducts || {}),
+        fridayFest: selectedMegaDeals
+      }
+    };
     const { error } = await supabaseClient.from('site_settings').upsert({
       id: 'storefront',
       settings,
       updated_at: new Date().toISOString()
     }, { onConflict: 'id' });
     if(error) throw error;
+    homepageDealProducts = {
+      ...homepageDealProducts,
+      fridayFest: selectedMegaDeals
+    };
     setMessage('fridayFestMsg', 'ok', 'Mega Deals updated. Refresh the storefront to see the changes.');
     logAdminActionSafe('update_friday_fest', 'site_settings', 'storefront', fridayFest);
   }catch(error){
@@ -687,7 +704,7 @@ async function loadSiteSettings(){
   if(data?.settings){
     applySiteSettings(data.settings);
     const savedDealProducts = data.settings.homepageDealProducts || {};
-    homepageDealProducts = Object.fromEntries(HOMEPAGE_DEAL_SECTIONS.map(section=>[
+    homepageDealProducts = Object.fromEntries(ALL_HOME_PAGE_DEAL_SECTIONS.map(section=>[
       section.key,
       Array.isArray(savedDealProducts[section.key]) ? savedDealProducts[section.key].map(String) : []
     ]));
@@ -2120,7 +2137,7 @@ function renderHomepageDealProductPickers(){
   const saveButton = document.getElementById('saveHomepageDealProductsBtn');
   if(saveButton) saveButton.disabled = !isAllowed('edit_product');
 
-  HOMEPAGE_DEAL_SECTIONS.forEach(section=>{
+  ALL_HOME_PAGE_DEAL_SECTIONS.forEach(section=>{
     const picker = document.getElementById(section.pickerId);
     if(!picker) return;
     if(!allProducts.length){
@@ -2203,7 +2220,10 @@ document.getElementById('saveHomepageDealProductsBtn')?.addEventListener('click'
     const currentSettings = existing.data?.settings || {};
     const mergedSettings = {
       ...currentSettings,
-      homepageDealProducts: selectedProducts
+      homepageDealProducts: {
+        ...(currentSettings.homepageDealProducts || {}),
+        ...selectedProducts
+      }
     };
     const { error } = await supabaseClient.from('site_settings').upsert({
       id:'storefront',
@@ -2212,7 +2232,10 @@ document.getElementById('saveHomepageDealProductsBtn')?.addEventListener('click'
     }, { onConflict:'id' });
     if(error) throw error;
 
-    homepageDealProducts = selectedProducts;
+    homepageDealProducts = {
+      ...homepageDealProducts,
+      ...selectedProducts
+    };
     setMessage(messageId, 'ok', 'Featured sections updated. Refresh the storefront to see your changes.');
     logAdminActionSafe('update_homepage_deal_sections', 'site_settings', 'storefront', selectedProducts);
   }catch(error){

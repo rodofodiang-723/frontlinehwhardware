@@ -2028,14 +2028,16 @@ window.addEventListener('resize', ()=>{
   }
 });
 
-// Footer contact and newsletter forms save to Supabase when the backend is configured.
+// Storefront contact, footer contact, and newsletter forms save to Supabase when configured.
 const FORM_RATE_LIMITS = {
+  contact_form: { windowMs: 10 * 60 * 1000, maxAttempts: 3, cooldownMs: 60 * 1000 },
   footer_form: { windowMs: 10 * 60 * 1000, maxAttempts: 3, cooldownMs: 60 * 1000 },
   delivery_form: { windowMs: 10 * 60 * 1000, maxAttempts: 3, cooldownMs: 60 * 1000 },
   newsletter: { windowMs: 10 * 60 * 1000, maxAttempts: 5, cooldownMs: 30 * 1000 }
 };
 
 const FORM_FIRST_SEEN_AT = {
+  contact_form: Date.now(),
   footer_form: Date.now(),
   delivery_form: Date.now(),
   newsletter: Date.now()
@@ -2148,6 +2150,59 @@ async function submitLead(payload){
     return { ok: false };
   }
 }
+document.getElementById('contactForm')?.addEventListener('submit', async (e)=>{
+  e.preventDefault();
+  const form = e.currentTarget;
+  const statusEl = document.getElementById('cfStatus');
+  const submitBtn = form.querySelector('button[type="submit"]');
+
+  if(Date.now() - FORM_FIRST_SEEN_AT.contact_form < 2000){
+    if(statusEl) statusEl.textContent = 'Please wait a moment and try again.';
+    return;
+  }
+
+  const throttle = checkAndRecordRateLimit('contact_form');
+  if(!throttle.ok){
+    if(statusEl) statusEl.textContent = `Too many attempts. Try again in ${formatWait(throttle.waitMs)}.`;
+    return;
+  }
+
+  const safeName = sanitizeText(document.getElementById('cfName')?.value, 120);
+  const safePhone = sanitizePhone(document.getElementById('cfPhone')?.value);
+  const safeEmail = sanitizeEmail(document.getElementById('cfEmail')?.value);
+  const safeNeed = sanitizeText(document.getElementById('cfNeed')?.value, 80);
+  const safeMessage = sanitizeText(document.getElementById('cfMessage')?.value, 1000);
+
+  if(!safeName || safeName.length < 2 || !safePhone){
+    if(statusEl) statusEl.textContent = 'Please enter a valid name and phone number.';
+    return;
+  }
+
+  if(statusEl) statusEl.textContent = 'Sending…';
+  if(submitBtn) submitBtn.disabled = true;
+
+  const payload = {
+    source: 'contact_form',
+    name: safeName,
+    phone: safePhone,
+    email: safeEmail,
+    message: `[${safeNeed || 'General Enquiry'}] ${safeMessage}`
+  };
+
+  try{
+    const result = await submitLead(payload);
+    form.reset();
+    if(statusEl){
+      statusEl.textContent = result.offline
+        ? 'The online enquiry service is unavailable. Please WhatsApp us directly.'
+        : result.ok
+          ? 'Thanks — your enquiry has been sent. Our team will call you back shortly.'
+          : "We couldn't send your enquiry. Please WhatsApp us directly or call +254 727 791 535.";
+    }
+  }finally{
+    if(submitBtn) submitBtn.disabled = false;
+  }
+});
 document.getElementById('footerContactForm')?.addEventListener('submit', (e)=>{
   e.preventDefault();
   const form = e.currentTarget;

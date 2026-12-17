@@ -7,6 +7,7 @@ const legacyAdmin = path.join(root, 'admin2');
 const output = path.join(root, 'netlify-output');
 const adminOutput = path.join(output, 'admin');
 const legacyAdminOutput = path.join(output, 'admin2');
+const deployAdmin = process.env.DEPLOY_ADMIN === '1';
 function getEnvironmentValue(primaryName, fallbackName) {
   const primaryValue = process.env[primaryName]?.trim();
   const fallbackValue = process.env[fallbackName]?.trim();
@@ -64,6 +65,26 @@ fs.cpSync(legacyAdmin, legacyAdminOutput, {
     return !relativePath.endsWith('.sql');
   }
 });
+
+if(deployAdmin){
+  fs.cpSync(legacyAdmin, output, {
+    recursive: true,
+    filter: (source) => {
+      const relativePath = path.relative(legacyAdmin, source).replace(/\\/g, '/').toLowerCase();
+      return !relativePath.endsWith('.sql');
+    }
+  });
+  fs.copyFileSync(path.join(legacyAdmin, 'admin_2.html'), path.join(output, 'index.html'));
+
+  for(const configPath of [
+    path.join(output, 'admin-config.json'),
+    path.join(legacyAdminOutput, 'admin-config.json')
+  ]){
+    const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+    config.storefrontAssetPrefix = '../';
+    fs.writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`);
+  }
+}
 
 if (supabaseUrl) {
   for (const configPath of [

@@ -399,6 +399,19 @@ function goToCategory(cat){
 
 // offers & deals
 let dealsSwiper = null;
+function initDealsSwiper(){
+  if(dealsSwiper){
+    dealsSwiper.destroy(true, true);
+  }
+  // Require at least 4 slides for the large-breakpoint layout to enable loop
+  const dealsLoop = shouldEnableLoop('.deals-swiper', 4);
+  dealsSwiper = new Swiper('.deals-swiper', {
+    slidesPerView:1.3, spaceBetween:18, loop: dealsLoop,
+    pagination:{ el:'.deals-swiper .swiper-pagination', clickable:true },
+    autoplay:{ delay:2800, disableOnInteraction:false },
+    breakpoints:{ 560:{slidesPerView:2.2, spaceBetween:18}, 900:{slidesPerView:3.2, spaceBetween:20}, 1200:{slidesPerView:4.2, spaceBetween:22} }
+  });
+}
 function renderDeals(dealRows){
   document.getElementById('dealsGrid').innerHTML = dealRows.map((d)=>{
     const safeTitle = String(d[0] || '').trim();
@@ -420,17 +433,7 @@ function renderDeals(dealRows){
  </div>`;
   }).join('');
 
-  if(dealsSwiper){
-    dealsSwiper.destroy(true, true);
-  }
-  // Require at least 4 slides for the large-breakpoint layout to enable loop
-  const dealsLoop = shouldEnableLoop('.deals-swiper', 4);
-  dealsSwiper = new Swiper('.deals-swiper', {
-    slidesPerView:1.3, spaceBetween:18, loop: dealsLoop,
-    pagination:{ el:'.deals-swiper .swiper-pagination', clickable:true },
-    autoplay:{ delay:2800, disableOnInteraction:false },
-    breakpoints:{ 560:{slidesPerView:2.2, spaceBetween:18}, 900:{slidesPerView:3.2, spaceBetween:20}, 1200:{slidesPerView:4.2, spaceBetween:22} }
-  });
+  initDealsSwiper();
 }
 renderDeals(deals);
 
@@ -784,6 +787,47 @@ function resolveLiveProductImage(product){
     return matches && image && !isBrokenFallback;
   });
   return safeImageUrl(fallback?.[9]) || 'google-preview-icon.svg';
+}
+
+function renderHotPicksWord(settings = {}){
+  const word = String(settings.word || 'HARDWARE').trim() || 'HARDWARE';
+  const target = document.getElementById('hotPicksWord');
+  if(target) target.textContent = word;
+}
+
+function renderHotPicksProducts(rows, sectionSelections){
+  const selectedIds = sectionSelections?.hotPicks;
+  if(!Array.isArray(selectedIds)) return;
+
+  const grid = document.getElementById('dealsGrid');
+  if(!grid) return;
+  grid.querySelectorAll('.hot-picks-admin-slide').forEach(slide=>slide.remove());
+
+  const productsById = new Map(rows.map(product=>[String(product.id || ''), product]));
+  selectedIds.forEach(id=>{
+    const product = productsById.get(String(id));
+    const name = String(product?.name || '').trim();
+    if(!product || !name) return;
+
+    const price = Number(String(product.price || 0).replace(/,/g, ''));
+    const hasPrice = Number.isFinite(price) && price > 0;
+    const formattedPrice = hasPrice ? price.toLocaleString() : '';
+    const priceText = hasPrice ? `KES ${formattedPrice} +VAT` : 'Ask for price';
+    const message = hasPrice
+      ? `Hi Frontline Hardware, I want to order: ${name} (KES ${formattedPrice} +VAT)`
+      : `Hi Frontline Hardware, I want to order: ${name}. Please confirm price and availability.`;
+    const image = resolveLiveProductImage(product);
+    const slide = document.createElement('div');
+    slide.className = 'swiper-slide hot-picks-admin-slide';
+    slide.innerHTML = `
+      <a class="deal-card" href="https://wa.me/254727791535?text=${encodeURIComponent(message)}" target="_blank" rel="noopener" aria-label="Order ${escapeAttr(name)} on WhatsApp">
+        <div class="duo-wrap"><img src="${escapeAttr(image)}" loading="lazy" alt="${escapeAttr(name)}"></div>
+        <span class="deal-tag">${escapeHtml(priceText)}</span>
+        <div class="deal-body"><h3>${escapeHtml(name)}</h3><span class="deal-cta"><i class="fa-brands fa-whatsapp"></i> Order on WhatsApp <i class="fa-solid fa-arrow-right"></i></span></div>
+      </a>`;
+    grid.appendChild(slide);
+  });
+  initDealsSwiper();
 }
 
 function renderHomepageDealProducts(rows, sectionSelections){
@@ -1155,6 +1199,7 @@ async function loadRuntimeConfig(){
           renderAdvertisementBanner(settings.advertisement || {});
           renderHowToVideos(settings.howToVideos || {});
           renderFridayFest(settings.fridayFest || {});
+          renderHotPicksWord(settings.hotPicks || {});
           const eyebrow = document.querySelector('.easy-sell .eyebrow');
           const title = document.querySelector('.easy-sell h2');
           const description = document.querySelector('.easy-sell .lede');
@@ -1342,6 +1387,7 @@ async function loadLiveProducts(){
       r.category || '', r.description || '', Number(r.price||0).toLocaleString(),
       r.slug || '', r.availability || 'In Stock', r.image_url || '', r.colors || '', r.sizes || '', r.size_prices || ''
     ]);
+    renderHotPicksProducts(rows, LIVE_SITE_SETTINGS.homepageDealProducts);
     // merge with the built-in catalogue rather than replacing it — a live product
     // with a matching slug overrides the built-in one; everything else is additive
     const liveSlugs = new Set(liveProducts.map(p => p[7]));

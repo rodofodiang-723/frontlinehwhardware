@@ -210,6 +210,25 @@
 
             <div class="panel section-settings">
               <div class="section-settings-head">
+                <h3><i class="fa-solid fa-fire"></i> Hardware Hot Picks</h3>
+              </div>
+              <p class="muted">Choose products shown in the Hardware Hot Picks section.</p>
+              <form id="hotPicksForm" novalidate>
+                <div class="mega-deals-product-picker">
+                  <h4><i class="fa-solid fa-box-open"></i> Choose Hot Picks Products</h4>
+                  <p class="muted">Select products to add to the Hardware Hot Picks carousel.</p>
+                  <input type="search" data-homepage-deal-search="hotPicks" aria-label="Search products for Hardware Hot Picks" placeholder="Search products...">
+                  <div class="homepage-deal-picker-list" id="homepageDealProductsHotPicks"><p class="muted">Products will appear here after they load.</p></div>
+                </div>
+                <div class="form-actions">
+                  <button type="submit" class="btn btn-primary" id="saveHotPicksBtn"><i class="fa-solid fa-check"></i> Update Hardware Hot Picks</button>
+                  <p class="msg" id="hotPicksMsg" role="status" aria-live="polite"></p>
+                </div>
+              </form>
+            </div>
+
+            <div class="panel section-settings">
+              <div class="section-settings-head">
                 <h3><i class="fa-solid fa-sparkles"></i> Mega Bundles Section</h3>
               </div>
               <p class="muted">Update the badge, heading, and floating confetti for the Mega Bundles section.</p>
@@ -590,6 +609,23 @@
 
           <!-- WEBSITE ADVERTISEMENTS -->
           <div class="tab-panel" id="tab-offers">
+            <div class="panel section-settings">
+              <h3><i class="fa-solid fa-heading"></i> Offers &amp; Deals Heading</h3>
+              <p class="muted">Change the first word shown in the Hardware Hot Picks heading.</p>
+              <form id="hotPicksHeadingForm" novalidate>
+                <div class="form-grid">
+                  <div class="field span2">
+                    <label for="hotPicksWord">Heading word</label>
+                    <input type="text" id="hotPicksWord" maxlength="40" value="HARDWARE" placeholder="e.g. HARDWARE">
+                  </div>
+                </div>
+                <div class="form-actions">
+                  <button type="submit" class="btn btn-primary" id="saveHotPicksHeadingBtn"><i class="fa-solid fa-check"></i> Update Heading</button>
+                  <p class="msg" id="hotPicksHeadingMsg" role="status" aria-live="polite"></p>
+                </div>
+              </form>
+            </div>
+
             <div class="panel">
               <h3 id="offerFormTitle">Create Advertisement</h3>
               <p class="muted offers-help">

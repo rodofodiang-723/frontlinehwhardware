@@ -12,7 +12,8 @@ let allProducts = [];
 let homepageDealProducts = {
   dealsUnder100: [],
   deals101500: [],
-  deals5011000: []
+  deals5011000: [],
+  hotPicks: []
 };
 let allLeads = [];
 let allOffers = [];
@@ -63,6 +64,8 @@ const HOMEPAGE_DEAL_SECTIONS = [
   { key:'deals101500', pickerId:'homepageDealProducts101500', title:'Big Value Under KES 500' },
   { key:'deals5011000', pickerId:'homepageDealProducts5011000', title:'Your First Workshop' }
 ];
+const HOT_PICKS_SECTION = { key:'hotPicks', pickerId:'homepageDealProductsHotPicks', title:'Hardware Hot Picks' };
+const ALL_HOME_PAGE_DEAL_SECTIONS = [...HOMEPAGE_DEAL_SECTIONS, HOT_PICKS_SECTION];
 
 async function convertHeicToJpeg(file, quality){
   heicConverterPromise ||= import('https://cdn.jsdelivr.net/npm/@keeratita/heic-converter@0.4.1/dist/index.mjs');
@@ -210,6 +213,9 @@ function applySiteSettings(settings = DEFAULT_SITE_SETTINGS){
   document.getElementById('sectionEyebrow').value = settings.eyebrow || DEFAULT_SITE_SETTINGS.eyebrow;
   document.getElementById('sectionTitle').value = settings.title || DEFAULT_SITE_SETTINGS.title;
   document.getElementById('sectionDescription').value = settings.description || DEFAULT_SITE_SETTINGS.description;
+
+  const hotPicks = settings.hotPicks || {};
+  document.getElementById('hotPicksWord').value = String(hotPicks.word || 'HARDWARE').trim() || 'HARDWARE';
 
   const popular = settings.popularCategories || DEFAULT_SITE_SETTINGS.popularCategories;
   document.getElementById('popularCategoriesEyebrow').value = popular.eyebrow || DEFAULT_SITE_SETTINGS.popularCategories.eyebrow;
@@ -712,7 +718,7 @@ async function loadSiteSettings(){
   if(data?.settings){
     applySiteSettings(data.settings);
     const savedDealProducts = data.settings.homepageDealProducts || {};
-    homepageDealProducts = Object.fromEntries(HOMEPAGE_DEAL_SECTIONS.map(section=>[
+    homepageDealProducts = Object.fromEntries(ALL_HOME_PAGE_DEAL_SECTIONS.map(section=>[
       section.key,
       Array.isArray(savedDealProducts[section.key]) ? savedDealProducts[section.key].map(String) : []
     ]));
@@ -2146,8 +2152,10 @@ function renderTopProductPicker(){
 function renderHomepageDealProductPickers(){
   const saveButton = document.getElementById('saveHomepageDealProductsBtn');
   if(saveButton) saveButton.disabled = !isAllowed('edit_product');
+  const hotPicksSaveButton = document.getElementById('saveHotPicksBtn');
+  if(hotPicksSaveButton) hotPicksSaveButton.disabled = !isAllowed('edit_product');
 
-  HOMEPAGE_DEAL_SECTIONS.forEach(section=>{
+  ALL_HOME_PAGE_DEAL_SECTIONS.forEach(section=>{
     const picker = document.getElementById(section.pickerId);
     if(!picker) return;
     if(!allProducts.length){
@@ -2257,6 +2265,115 @@ document.getElementById('saveHomepageDealProductsBtn')?.addEventListener('click'
   }finally{
     button.disabled = !isAllowed('edit_product');
     button.innerHTML = '<i class="fa-solid fa-check"></i> Update Featured Deal Sections';
+  }
+});
+
+document.getElementById('hotPicksForm')?.addEventListener('submit', async (event)=>{
+  event.preventDefault();
+  const messageId = 'hotPicksMsg';
+  if(!isAllowed('edit_product')){
+    setMessage(messageId, 'err', 'Your account does not have permission to edit Hardware Hot Picks.');
+    return;
+  }
+  if(!supabaseClient || !BACKEND_CONFIGURED){
+    setMessage(messageId, 'err', 'Backend is not configured.');
+    return;
+  }
+
+  const selectedProducts = [...document.querySelectorAll('[data-homepage-deal-product="hotPicks"]:checked')]
+    .map(input=>input.value);
+  const button = document.getElementById('saveHotPicksBtn');
+  button.disabled = true;
+  button.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Saving...';
+  try{
+    const existing = await supabaseClient
+      .from('site_settings')
+      .select('settings')
+      .eq('id', 'storefront')
+      .maybeSingle();
+    if(existing.error) throw existing.error;
+
+    const currentSettings = existing.data?.settings || {};
+    const settings = {
+      ...currentSettings,
+      homepageDealProducts: {
+        ...(currentSettings.homepageDealProducts || {}),
+        hotPicks: selectedProducts
+      }
+    };
+    const { error } = await supabaseClient.from('site_settings').upsert({
+      id:'storefront',
+      settings,
+      updated_at:new Date().toISOString()
+    }, { onConflict:'id' });
+    if(error) throw error;
+
+    homepageDealProducts = {
+      ...homepageDealProducts,
+      hotPicks: selectedProducts
+    };
+    setMessage(messageId, 'ok', 'Hardware Hot Picks updated. Refresh the storefront to see your changes.');
+    logAdminActionSafe('update_hot_picks', 'site_settings', 'storefront', { selectedProducts });
+  }catch(error){
+    const message = /row-level security|rls|permission/i.test(error.message || '')
+      ? 'Supabase blocked this update. Confirm your account has permission to edit site settings.'
+      : `Could not update Hardware Hot Picks: ${error.message || 'Unknown error.'}`;
+    setMessage(messageId, 'err', message);
+  }finally{
+    button.disabled = false;
+    button.innerHTML = '<i class="fa-solid fa-check"></i> Update Hardware Hot Picks';
+  }
+});
+
+document.getElementById('hotPicksHeadingForm')?.addEventListener('submit', async (event)=>{
+  event.preventDefault();
+  const messageId = 'hotPicksHeadingMsg';
+  if(!isAllowed('edit_product')){
+    setMessage(messageId, 'err', 'Your account does not have permission to edit the heading.');
+    return;
+  }
+  if(!supabaseClient || !BACKEND_CONFIGURED){
+    setMessage(messageId, 'err', 'Backend is not configured.');
+    return;
+  }
+
+  const word = document.getElementById('hotPicksWord').value.trim() || 'HARDWARE';
+  const button = document.getElementById('saveHotPicksHeadingBtn');
+  button.disabled = true;
+  button.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Saving...';
+  try{
+    const existing = await supabaseClient
+      .from('site_settings')
+      .select('settings')
+      .eq('id', 'storefront')
+      .maybeSingle();
+    if(existing.error) throw existing.error;
+
+    const currentSettings = existing.data?.settings || {};
+    const settings = {
+      ...currentSettings,
+      hotPicks: {
+        ...(currentSettings.hotPicks || {}),
+        word
+      }
+    };
+    const { error } = await supabaseClient.from('site_settings').upsert({
+      id:'storefront',
+      settings,
+      updated_at:new Date().toISOString()
+    }, { onConflict:'id' });
+    if(error) throw error;
+
+    setMessage(messageId, 'ok', 'Heading updated. Refresh the storefront to see the change.');
+    logAdminActionSafe('update_hot_picks_heading', 'site_settings', 'storefront', { word });
+  }catch(error){
+    const message = /row-level security|rls|permission/i.test(error.message || '')
+      ? 'Supabase blocked this update. Confirm your account has permission to edit site settings.'
+      : `Could not update the heading: ${error.message || 'Unknown error.'}`;
+    setMessage(messageId, 'err', message);
+  }finally{
+    button.disabled = false;
+    button.innerHTML = '<i class="fa-solid fa-check"></i> Update Heading';
   }
 });
 
